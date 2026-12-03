@@ -140,3 +140,37 @@ def test_inserted_clips_move_animations_and_dont_count_as_recording(tmp_path, ca
     a, = load_animations(spec, tm, ws, 30)
     assert (a["f0"], a["f1"]) == (30, 300)  # 9.0 s: 2 + 1 s kept, the 3-s clip, then 4 s more
     assert [w["w"] for w in a["words"]] == ["before", "after"]
+
+
+def test_an_animation_running_to_the_end_is_flagged(tmp_path):
+    spec = write_spec(tmp_path, [{"html": "a.html", "from": 1.0, "to": 5.0},
+                                 {"html": "b.html", "from": 12.0, "to": 99.0}])
+    a, b = load_animations(spec, tmap(), [], 30)
+    assert not a["to_end"] and b["to_end"] and b["f1"] == 18 * 30
+
+
+@pytest.mark.skipif(not FF, reason="needs ffmpeg")
+def test_closing_animation_holds_its_last_frame_to_the_end(tmp_path):
+    from jianjian.media import probe
+    from jianjian.render import render
+
+    def run(*args):
+        subprocess.run([FF, "-v", "error", "-y", *args], check=True)
+
+    src, anim = str(tmp_path / "src.mp4"), str(tmp_path / "anim.mov")
+    run("-f", "lavfi", "-i", "color=c=black:s=320x180:r=30:d=4", "-f", "lavfi", "-i", "sine=f=440:d=4",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", src)
+    # a white box clip that stops 5 frames before the video does (the B4 rounding gap)
+    run("-f", "lavfi", "-i", "color=c=white:s=320x180:r=30:d=1.8333,format=rgba", "-c:v", "prores_ks",
+        "-profile:v", "4444", "-pix_fmt", "yuva444p10le", anim)
+    keeps = keep_ranges_from_cuts([], 4.0, 30)
+
+    def last_luma(hold):
+        out = str(tmp_path / f"out_{hold}.mp4")
+        render(src, out, keeps, probe(src), ffmpeg_caps(FF), fps=30, encoder="libx264", animations=[(anim, 2.0, hold)])
+        raw = subprocess.run([FF, "-v", "error", "-sseof", "-0.04", "-i", out, "-frames:v", "1", "-vf",
+                              "crop=8:8:40:86,format=gray", "-f", "rawvideo", "-"], capture_output=True).stdout
+        return sum(raw) / len(raw)
+
+    assert last_luma(False) < 30   # without hold the box is gone on the last frames
+    assert last_luma(True) > 220   # held to the very last frame

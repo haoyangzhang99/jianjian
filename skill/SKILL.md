@@ -58,6 +58,10 @@ at 1.0, then speed up the final render (§5c step 7). Plan the length on the spe
 is 2:57 at 1.2×. Conversations and podcasts keep their own pace (≤ 1.15, §1); highlights from them
 follow their show's rule.
 
+**Loudness:** with `--preset shorts` the MP4 is normalised to -14 LUFS (true peak -1.5 dBTP), the
+level these feeds play at; a phone recording can be near -33 and sounds weak without it. With
+another preset add `--loudness -14` for a short video. `report.md` gives the MP4's loudness either way.
+
 | By | Goal | How |
 |---|---|---|
 | 0–3 s | **Hook** | One of three: a counter-intuitive claim (反常识); suspense: a striking result without the how (设置悬念); credentials + result, then empathy with the viewer's problem (身份 + 成绩) |
@@ -133,7 +137,10 @@ transcription. Use `--redo-asr` only if the transcript itself is bad.
 Read `<out>/report.md`. Report to the user: edited length and how much was removed, number of
 subtitle lines, the editor project (the `.kdenlive` file to open in Kdenlive, or the Jianying draft
 name in Jianying's 本地草稿 list), the MP4 path, and
-any PROBLEMS lines. For short-video platforms, also give the hook / value / roadmap times (§0b). Exit code 2 means a validation check failed — say which, don't claim success.
+any PROBLEMS lines. Also pass on what the report says about the source and the transcript: HDR
+mapped to SDR, a phone's rotation, the loudness, and any "speech the whole-file transcript missed"
+(jianjian has already transcribed those stretches on their own; if words are still missing there,
+ask them to listen). For short-video platforms, also give the hook / value / roadmap times (§0b). Exit code 2 means a validation check failed — say which, don't claim success.
 
 ## 4. Review filler words (with --cut-fillers)
 
@@ -211,6 +218,12 @@ transcript first and cut from what they kept. Ask before starting (§0); they ca
    that nobody has listened to the cuts yet: name the sentence at each replaced clip and each
    single-word cut so they can listen to those first. If it runs over, say by how much and what
    could still go (tighter pauses); don't cut arguments to make the target.
+
+**Tighten in stages.** When they want more cut from a talk that's already assembled, run
+`assemble_takes.py` again on the assembled file (a 1080p working copy takes about 2 minutes; the 4K
+original about 10), not from the original recording, and map the subtitles through the new
+`.segments.json` instead of transcribing again. The assembled file is large (`--crf 14`, PCM audio):
+`--crf 18` makes the video about 40% smaller and is still fine as a source.
 
 A foreign-language quote inside the talk (an English quote in a Chinese video) may be missing or
 looped in the transcript: transcribe that span in its own language (`--lang`) and use those words.

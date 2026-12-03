@@ -53,13 +53,17 @@ def load_animations(path: str, tmap: TimeMap, words: Sequence[dict], fps: int, s
         if not os.path.isfile(html):
             raise FileNotFoundError(f"{path}: animation {i + 1}: {html} not found")
         f0, f1 = frame(a["from"]), min(frame(a["to"]), end_f)
+        # `to` at or past the end: the render holds its last frame to the video's real last frame, which
+        # can be a few frames after this rounded estimate (B4: a closing card vanished 2-4 frames early).
         name = re.sub(r"[^\w-]+", "_", str(a.get("id") or os.path.splitext(os.path.basename(html))[0]))
-        placed.append({"n": i + 1, "id": f"{i + 1:02d}_{name}", "html": html, "f0": f0, "f1": f1, "src": a})
+        placed.append({"n": i + 1, "id": f"{i + 1:02d}_{name}", "html": html, "f0": f0, "f1": f1, "src": a,
+                       "to_end": frame(a["to"]) >= end_f})
     placed.sort(key=lambda p: p["f0"])
     out = []
     for p in placed:
         if out and p["f0"] < out[-1]["f1"]:  # one animation at a time: the earlier one ends first
             out[-1]["f1"] = p["f0"]
+            out[-1]["to_end"] = False
         out.append(p)
     res = []
     for p in out:
@@ -80,7 +84,7 @@ def load_animations(path: str, tmap: TimeMap, words: Sequence[dict], fps: int, s
                 log(f"NOTE: animation {p['id']} plays over the clip inserted at {k.tl_start / speed:.1f}s; "
                     f"end it before the clip if the clip should be seen alone")
                 break
-        res.append({"id": p["id"], "html": p["html"], "f0": p["f0"], "f1": p["f1"], "beats": beats,
+        res.append({"id": p["id"], "html": p["html"], "f0": p["f0"], "f1": p["f1"], "to_end": p["to_end"], "beats": beats,
                     "words": ws, "data": a.get("data", {})})
     return res
 

@@ -260,10 +260,16 @@ def _ass_escape(t: str) -> str:
 
 def write_ass(path: str, cues: Sequence[Cue], width: int, height: int, font: str,
               order=("zh", "en"), cards: Sequence[dict] = ()) -> None:
-    k = height / 1080.0
-    fs_main, fs_sub = round(54 * k), round(38 * k)
+    # Sizes scale with the short side: a 1080x1920 vertical video gets the same type size as a 1920x1080
+    # one, not 1.8x (which fit 8 Chinese characters on a line). On a vertical video the lines sit at chest
+    # height (bottom edge at about y 1540 of 1920), clear of the caption and buttons that short-video apps
+    # draw over the lower part and the right edge.
+    k = min(width, height) / 1080.0
+    vertical = height > width
+    fs_main, fs_sub = (round(54 * k), round(46 * k)) if vertical else (round(54 * k), round(38 * k))
     outline = max(2, round(3 * k))
-    margin_v = round(48 * k)
+    margin_v = round(380 * height / 1920) if vertical else round(48 * k)
+    margin_l, margin_r = (round(60 * k), round(150 * k)) if vertical else (round(80 * k), round(80 * k))
     header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {width}
@@ -273,7 +279,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Bi,{font},{fs_main},&H00FFFFFF,&H000000FF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,{outline},1,2,{round(80*k)},{round(80*k)},{margin_v},1
+Style: Bi,{font},{fs_main},&H00FFFFFF,&H000000FF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,{outline},1,2,{margin_l},{margin_r},{margin_v},1
 Style: Card,{font},{round(34*k)},&H00FFFFFF,&H000000FF,&H60000000,&H60000000,0,0,0,0,100,100,0,0,3,{round(14*k)},0,9,{round(60*k)},{round(60*k)},{round(60*k)},1
 
 [Events]

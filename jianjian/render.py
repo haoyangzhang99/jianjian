@@ -14,7 +14,7 @@ import time
 from typing import Optional, Sequence, Tuple
 
 from .cuts import KeepRange, source_runs
-from .media import MediaInfo
+from .media import SDR_TAGS, MediaInfo, sdr_filter
 from .util import log
 
 AUDIO_SR = 48000
@@ -115,14 +115,44 @@ def _write_run(src, ranges, fade_in, fade_out, wf, ch, audio_start, fade_ms) -> 
     return total
 
 
+LOUDNESS_TP, LOUDNESS_LRA = -1.5, 11.0  # true-peak ceiling and loudness range for --loudness
+QUIET_LUFS = -20.0  # an MP4 quieter than this sounds too soft next to other videos in a feed
+
+
+def _loudnorm_json(stderr: str) -> dict:
+    import json
+    return json.loads(stderr[stderr.rindex("{"):stderr.rindex("}") + 1])
+
+
+def normalize_wav(ffmpeg: str, wav: str, target: float) -> dict:
+    """Two-pass EBU R128 loudnorm of the edited audio, in place. Linear (one gain for the whole file)
+    when the true-peak ceiling allows it; otherwise ffmpeg falls back to dynamic mode, which works like
+    a compressor; the result says which happened."""
+    spec = f"loudnorm=I={target}:TP={LOUDNESS_TP}:LRA={LOUDNESS_LRA}"
+    p1 = subprocess.run([ffmpeg, "-hide_banner", "-nostats", "-i", wav, "-af", spec + ":print_format=json",
+                         "-f", "null", "-"], capture_output=True, text=True)
+    m = _loudnorm_json(p1.stderr)
+    tmp = wav + ".norm.wav"
+    p2 = subprocess.run([ffmpeg, "-hide_banner", "-nostats", "-y", "-i", wav, "-af",
+                         f"{spec}:measured_I={m['input_i']}:measured_TP={m['input_tp']}:measured_LRA={m['input_lra']}"
+                         f":measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true:print_format=json",
+                         "-ar", str(AUDIO_SR), "-c:a", "pcm_s16le", tmp], capture_output=True, text=True)
+    if p2.returncode != 0:
+        raise RuntimeError(f"loudnorm failed:\n{p2.stderr[-2000:]}")
+    r = _loudnorm_json(p2.stderr)
+    os.replace(tmp, wav)
+    return {"target": target, "before": float(m["input_i"]), "mode": r.get("normalization_type", "")}
+
+
 def render(src: str, out_path: str, keeps: Sequence[KeepRange], info: MediaInfo, caps: dict,
            fps: int = 30, ass_path: Optional[str] = None, srt_tracks: Sequence[tuple] = (),
            video_bitrate: str = "8M", crf: int = 20, encoder: str = "auto",
            duration_limit: Optional[float] = None, speed: float = 1.0,
            inserts: Sequence[Tuple[str, MediaInfo]] = (),
-           animations: Sequence[Tuple[str, float]] = ()) -> dict:
+           animations: Sequence[Tuple[str, float]] = (), loudness: Optional[float] = None) -> dict:
     """inserts: (path, MediaInfo) of the clips that keep ranges with media 1, 2, ... play.
-    animations: (transparent clip, start in seconds on the final timeline), overlaid under the subtitles."""
+    animations: (transparent clip, start in seconds on the final timeline[, hold]), overlaid under the
+    subtitles; with hold its last frame stays up to the video's last frame (an animation that ends the video)."""
     if AUDIO_SR % fps:
         raise ValueError(f"fps {fps} must divide {AUDIO_SR} (use 24, 25, 30, 48, 50 or 60)")
     work = os.path.dirname(os.path.abspath(out_path))
@@ -132,12 +162,20 @@ def render(src: str, out_path: str, keeps: Sequence[KeepRange], info: MediaInfo,
     # An inserted clip is a run of its own, read from its converted file (inserts.py).
     runs = source_runs(keeps)
     paths = [src] + [p for p, _ in inserts]
+    tonemap = sdr_filter(info)
+    if tonemap and not caps.get("zscale"):
+        log(f"WARNING: {info.hdr} (HDR) source but this ffmpeg has no zscale: colours will look washed out "
+            "(set JIANJIAN_FFMPEG to an ffmpeg built with libzimg)")
+        tonemap = ""
+    elif tonemap:
+        log(f"{info.hdr} (HDR) source: tone-mapping to BT.709 SDR")
     inputs, chains = [], []
     for i, run in enumerate(runs):
         seek = max(0.0, run[0].src_start - 2.0) if len(runs) > 1 else 0.0
         inputs += (["-ss", f"{seek:.3f}"] if seek > 0 else []) + ["-i", paths[run[0].media]]
         restore = f"setpts=PTS+{seek:.3f}/TB," if seek > 0 else ""
-        chains.append(f"[{i}:v]{restore}fps={fps},select='{_select_expr(run, fps)}',setpts=N/({fps}*TB)")
+        tm = f"{tonemap}," if tonemap and run[0].media == 0 else ""
+        chains.append(f"[{i}:v]{restore}{tm}fps={fps},select='{_select_expr(run, fps)}',setpts=N/({fps}*TB)")
     if len(runs) == 1:
         vchain = chains[0]
     else:
@@ -148,9 +186,10 @@ def render(src: str, out_path: str, keeps: Sequence[KeepRange], info: MediaInfo,
     if speed != 1.0:  # speed the whole edit up uniformly (subtitle times are already scaled)
         vchain += f",setpts=PTS/{speed},fps={fps}"
     first_anim = wav_in + 1 + len(srt_tracks)  # animation clips are the last inputs
-    for i, (_p, start) in enumerate(animations):
+    for i, (_p, start, *hold) in enumerate(animations):
+        eof = "repeat" if hold and hold[0] else "pass"
         vchain += (f"[b{i}];\n[{first_anim + i}:v]setpts=PTS-STARTPTS+{start:.6f}/TB[o{i}];\n"
-                   f"[b{i}][o{i}]overlay=eof_action=pass:format=auto")
+                   f"[b{i}][o{i}]overlay=eof_action={eof}:format=auto")
     burn = bool(ass_path) and caps.get("libass")
     if burn:
         vchain += f",subtitles=filename='{os.path.basename(ass_path)}'"
@@ -163,6 +202,11 @@ def render(src: str, out_path: str, keeps: Sequence[KeepRange], info: MediaInfo,
     build_audio(src, keeps, wav, audio_start=info.audio_start, inserts=[(p, m.audio_start) for p, m in inserts])
     log(f"audio built in {time.time() - t0:.0f}s (fades at {len(keeps) - 1} cuts"
         f"{f', {len(runs)} source runs' if len(runs) > 1 else ''})")
+    norm = None
+    if loudness is not None:
+        norm = normalize_wav(caps["path"], wav, loudness)
+        log(f"loudness: {norm['before']:.1f} -> {loudness:.0f} LUFS ({norm['mode']}"
+            f"{'; the peaks left no room for one gain, so loudnorm compressed it' if norm['mode'] == 'dynamic' else ''})")
 
     if encoder == "auto":
         encoder = "h264_videotoolbox" if caps.get("videotoolbox") else ("libx264" if caps.get("libx264") else "mpeg4")
@@ -178,12 +222,14 @@ def render(src: str, out_path: str, keeps: Sequence[KeepRange], info: MediaInfo,
     cmd = [caps["path"], "-hide_banner", "-loglevel", "error", "-stats", "-y"] + inputs + ["-i", wav]
     for p, _lang in srt_tracks:
         cmd += ["-i", p]
-    for p, _start in animations:
+    for p, *_ in animations:
         cmd += ["-i", p]
     cmd += fc_flag + ["-map", "[v]", "-map", "[a]" if speed != 1.0 else f"{wav_in}:a"]
     for i, (_p, lang) in enumerate(srt_tracks):
         cmd += ["-map", f"{wav_in + 1 + i}:0", f"-metadata:s:s:{i}", f"language={'chi' if lang == 'zh' else 'eng'}"]
     cmd += venc + ["-r", str(fps), "-c:a", "aac", "-b:a", "192k", "-ar", str(AUDIO_SR)]
+    if tonemap:
+        cmd += SDR_TAGS
     if srt_tracks:
         cmd += ["-c:s", "mov_text"]
     if duration_limit:
@@ -203,4 +249,5 @@ def render(src: str, out_path: str, keeps: Sequence[KeepRange], info: MediaInfo,
     el = time.time() - t0
     log(f"render done in {el:.0f}s -> {out_path}")
     return {"encoder": encoder, "burned_subtitles": burn, "seconds": round(el, 1), "fps": fps,
+            "hdr_to_sdr": info.hdr if tonemap else "", "loudnorm": norm,
             "cmd": " ".join(cmd)}

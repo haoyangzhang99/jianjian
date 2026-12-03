@@ -13,10 +13,13 @@ import platform
 import shutil
 import sys
 import time
+from typing import Optional
 
 from . import __version__
 from .cuts import (PRESET_ALIASES, PRESETS, CutSettings, TimeMap, apply_hooks, apply_inserts, keep_ranges_from_cuts,
                    plan, preset_table, stats)
+from .media import HDR_TRANSFERS
+from .render import QUIET_LUFS
 from .subs import Cue, CueSettings, build_cues, remap, write_ass, write_srt
 from .util import (die, find_ffmpeg, ffmpeg_caps, fmt_dur, is_mac, log, mac_ram_gb, read_json,
                    set_log_file, write_json)
@@ -135,7 +138,9 @@ def cmd_edit(a) -> int:
     info = probe(src)
     write_json(os.path.join(work, "media.json"), info.to_dict())
     log(f"media: {fmt_dur(info.duration)}, {info.width}x{info.height} @ {info.fps:.2f} fps, "
-        f"audio={'yes' if info.has_audio else 'NO'}")
+        f"audio={'yes' if info.has_audio else 'NO'}"
+        + (f", stored rotated {info.rotation}° (frames are turned upright)" if info.rotation else "")
+        + (f", {info.hdr} HDR (mapped to SDR in the MP4)" if info.hdr else ""))
     if not info.has_audio:
         die("input has no audio stream")
     if abs(info.video_start - info.audio_start) > 0.05:
@@ -165,8 +170,11 @@ def cmd_edit(a) -> int:
         tr["model_arg"], tr["lang_arg"] = a.whisper_model, a.lang
         tr["seconds"] = round(time.time() - t0, 1)
         write_json(tr_path, tr)
+    if "gaps" not in tr:  # fresh, or cached by a version without the check
+        _refill_gaps(asr, audio, vad, tr, a, "transcript")
+        write_json(tr_path, tr)
     report["transcript"] = {"language": tr["language"], "model": tr["model"], "words": len(tr["words"]),
-                            "seconds": tr.get("seconds")}
+                            "seconds": tr.get("seconds"), "gaps": tr["gaps"]}
 
     # 3. filler words (optional): a second, verbatim transcript keeps "uh/um" with timestamps
     fill_spans, protect, cands, vw = [], list(tr["words"]), None, None
@@ -182,6 +190,9 @@ def cmd_edit(a) -> int:
             vt = asr.transcribe(audio, model_name=a.whisper_model,
                                 language=None if a.lang == "auto" else a.lang, verbatim=True)
             vt["model_arg"], vt["lang_arg"] = a.whisper_model, a.lang
+            write_json(vt_path, vt)
+        if "gaps" not in vt:
+            _refill_gaps(asr, audio, vad, vt, a, "verbatim transcript")
             write_json(vt_path, vt)
         vw = vt["words"]
         if a.fillers:
@@ -400,6 +411,7 @@ def cmd_edit(a) -> int:
             cd["tl_start"], cd["tl_end"] = cd["tl_start"] / a.speed, cd["tl_end"] / a.speed
         log(f"cards: {len(cards)} explainer cards from {a.cards}")
     anims = []  # (rendered clip, MediaInfo, first frame, end frame) on the final timeline
+    holds = []  # per animation: runs to the end of the video, so the MP4 holds its last frame
     if a.animations:
         from .animations import find_npx, load_animations, render_animation
         npx = find_npx()
@@ -415,6 +427,7 @@ def cmd_edit(a) -> int:
             except (ValueError, RuntimeError) as e:
                 die(f"--animations: {e}")
             anims.append((mov, probe(mov), an["f0"], an["f1"]))
+            holds.append(an["to_end"])
         log(f"animations: {len(anims)} from {a.animations}: " + ", ".join(
             f"{fmt_dur(f0 / a.fps)}-{fmt_dur(f1 / a.fps)}" for _m, _i, f0, f1 in anims))
         report["animations"] = [{"file": m, "start": round(f0 / a.fps, 3), "end": round(f1 / a.fps, 3)}
@@ -482,13 +495,20 @@ def cmd_edit(a) -> int:
             if want_burn and not caps["libass"]:
                 log("NOTE: this ffmpeg has no libass; adding subtitles as selectable tracks instead of burning in")
                 srts = [(os.path.join(out, f"{stem}.{t}.srt"), t) for t in order]
+            target_lufs = _loudness_target(a.loudness, a.preset)
             r = render(src, mp4, keeps, info, caps, fps=a.fps, ass_path=ass_path if want_burn else None,
                        srt_tracks=srts, encoder=a.encoder, speed=a.speed, inserts=insert_media,
-                       animations=[(m, f0 / a.fps) for m, _i, f0, _f1 in anims])
+                       animations=[(m, f0 / a.fps, hold) for (m, _i, f0, _f1), hold in zip(anims, holds)],
+                       loudness=target_lufs)
+            from .inserts import loudness as measure_loudness
+            r["loudness"] = dict(zip(("lufs", "true_peak"), measure_loudness(ff, mp4)))
+            if r["loudness"]["lufs"] is not None and r["loudness"]["lufs"] < QUIET_LUFS and target_lufs is None:
+                log(f"WARNING: the MP4 is quiet ({r['loudness']['lufs']:.1f} LUFS); for a feed, add --loudness -14")
             probes = [c.tl_start for c in tl_cues][:: max(1, len(tl_cues) // 8)][:8]
             probes += [k.tl_start / a.speed + 1.0 for k in keeps if k.media]  # inside each inserted clip
             vr = check_render(mp4, audio, keeps, a.fps, sorted(probes), speed=a.speed, ffmpeg=ff,
-                              insert_audio=[asr.load_audio(p) for p, _ in insert_media])
+                              insert_audio=[asr.load_audio(p) for p, _ in insert_media],
+                              size=(info.width, info.height))
             r["check"] = vr
             report["render"] = {"file": mp4, **r}
             log(f"render check: {'OK' if vr['ok'] else 'PROBLEMS: ' + '; '.join(vr['problems'])}; "
@@ -504,10 +524,67 @@ def cmd_edit(a) -> int:
     return 0 if ok else 2
 
 
+def _refill_gaps(asr, audio, vad, tr: dict, a, label: str) -> None:
+    """B6: a whole-file pass can drop whole sentences. Find stretches where the speech detector heard
+    speech for 3 s or more and the transcript has no word, and transcribe each on its own."""
+    gaps = asr.word_gaps(vad, tr["words"])
+    tr["gaps"] = {"found": gaps, "words_added": 0, "left": []}
+    if not gaps:
+        return
+    secs = sum(b - x for x, b in gaps)
+    log(f"WARNING: {label}: {len(gaps)} stretch(es) of speech with no words ({secs:.0f}s): "
+        + ", ".join(f"{fmt_dur(x)}-{fmt_dur(b)}" for x, b in gaps) + "; transcribing them on their own")
+    n = asr.fill_gaps(audio, tr, gaps, a.whisper_model, None if a.lang == "auto" else a.lang)
+    left = asr.word_gaps(vad, tr["words"])
+    tr["gaps"] = {"found": gaps, "words_added": n, "left": left}
+    log(f"{label}: {n} words added" + (f"; still no words at " + ", ".join(
+        f"{fmt_dur(x)}-{fmt_dur(b)}" for x, b in left) + " (music or noise? listen there)" if left else ""))
+
+
+def _loudness_target(value: str, preset: Optional[str]) -> Optional[float]:
+    """--loudness: a number in LUFS, 'off', or 'auto' (-14 for short videos, where feeds play everything
+    near -14 and a quiet phone recording sounds weak; long-form keeps its own level)."""
+    v = (value or "auto").strip().lower()
+    if v == "off":
+        return None
+    if v == "auto":
+        return -14.0 if preset == "shorts" else None
+    try:
+        return float(v)
+    except ValueError:
+        die(f"--loudness: expected a number in LUFS, 'off' or 'auto', got {value!r}")
+
+
+def _gap_lines(g) -> list:
+    if not g or not g.get("found"):
+        return []
+    secs = sum(b - x for x, b in g["found"])
+    s = (f"- Speech the whole-file transcript missed: {len(g['found'])} stretch(es), {secs:.0f}s; "
+         f"{g['words_added']} words added by transcribing them on their own")
+    if g.get("left"):
+        s += "; still no words at " + ", ".join(f"{fmt_dur(x)}-{fmt_dur(b)}" for x, b in g["left"]) + " (listen there)"
+    return [s]
+
+
+def _loudness_line(v: dict) -> str:
+    ld, n = v["loudness"], v.get("loudnorm")
+    fmt = lambda x: "?" if x is None else f"{x:.1f}"  # noqa: E731
+    s = f"- Loudness: {fmt(ld.get('lufs'))} LUFS, true peak {fmt(ld.get('true_peak'))} dBTP"
+    if n:
+        s += f" (normalised from {n['before']:.1f} to {n['target']:.0f} LUFS, {n['mode']}"
+        s += ("; the peaks left no room for one gain, so loudnorm compressed it: listen for pumping)"
+              if n["mode"] == "dynamic" else ")")
+    elif ld.get("lufs") is not None and ld["lufs"] < QUIET_LUFS:
+        s += " — quiet for a feed; rerun with --loudness -14"
+    return s
+
+
 def _write_report_md(path: str, r: dict) -> None:
     c, m = r.get("cuts", {}), r.get("media", {})
     lines = [f"# Edit report — {os.path.basename(r['input'])}", "",
-             f"- Source: `{r['input']}` ({fmt_dur(m.get('duration', 0))}, {m.get('width')}x{m.get('height')})",
+             f"- Source: `{r['input']}` ({fmt_dur(m.get('duration', 0))}, {m.get('width')}x{m.get('height')}"
+             f"{', stored rotated ' + str(m['rotation']) + '°' if m.get('rotation') else ''}"
+             f"{', HDR ' + HDR_TRANSFERS[m['color_transfer']] if m.get('color_transfer') in HDR_TRANSFERS else ''})",
              f"- Edited length: {fmt_dur(c.get('edited_duration', 0) / r.get('speed', 1.0))}"
              f"{' at ' + str(r['speed']) + 'x speed' if r.get('speed') else ''} — removed {c.get('num_cuts')} pauses/fillers, "
              f"{c.get('removed_seconds')}s ({c.get('removed_percent')}%), longest {c.get('longest_cut')}s",
@@ -516,6 +593,7 @@ def _write_report_md(path: str, r: dict) -> None:
              f"keep_pause={c.get('settings', {}).get('keep_pause')}s",
              f"- Transcript: language={r.get('transcript', {}).get('language')}, "
              f"model={r.get('transcript', {}).get('model')}, words={r.get('transcript', {}).get('words')}",
+             *_gap_lines(r.get("transcript", {}).get("gaps")),
              f"- Subtitles: {r.get('subtitles', {}).get('lines')} lines "
              f"(zh {r.get('subtitles', {}).get('zh')}, en {r.get('subtitles', {}).get('en')})"]
     e = c.get("edges")
@@ -562,6 +640,8 @@ def _write_report_md(path: str, r: dict) -> None:
         ck = v["check"]
         lines += ["", "## Exported MP4", f"- File: `{v['file']}`",
                   f"- Encoder: {v['encoder']}, burned subtitles: {v['burned_subtitles']}, {v['seconds']}s",
+                  *([f"- Colour: {v['hdr_to_sdr']} (HDR) source tone-mapped to BT.709 SDR"] if v.get("hdr_to_sdr") else []),
+                  *([_loudness_line(v)] if v.get("loudness") else []),
                   f"- Duration {ck['duration_s']}s (expected {ck['expected_s']}s)",
                   f"- A/V sync probes (offset vs expected audio): " +
                   ", ".join(f"{p['t']}s: {p['offset_ms']:+.0f}ms (r={p['corr']})" for p in ck["sync_probes"]),
@@ -700,6 +780,9 @@ def main(argv=None) -> int:
     r.add_argument("--speed", type=float, default=1.0,
                    help="play the whole edit faster, pitch kept (e.g. 1.05; above ~1.15 sounds rushed)")
     r.add_argument("--font", default="", help="subtitle font for the MP4 (default PingFang SC)")
+    r.add_argument("--loudness", default="auto",
+                   help="normalise the MP4 to this loudness in LUFS (true peak -1.5 dBTP), or 'off'; "
+                        "auto: -14 with --preset shorts, otherwise off (the report always gives the loudness)")
     e.set_defaults(func=cmd_edit)
 
     pr = sub.add_parser("presets", help="list the pause presets")

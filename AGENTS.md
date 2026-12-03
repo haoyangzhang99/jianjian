@@ -21,6 +21,6 @@ This folder is a local podcast-editing pipeline for Kdenlive (default) and Jiany
   and after they accept a video offer to add what they chose this time (skill/SKILL.md §9).
 - Every mistake or pitfall you hit goes into README.md → "Pitfalls" in the same change: what went
   wrong, why, and what to do (no personal details).
-- Code: `jianjian/` (cli, asr, cuts, fillers, subs, translate, kdenlive, draft, render, validate, cards,
+- Code: `jianjian/` (cli, media, asr, cuts, fillers, subs, translate, inserts, kdenlive, draft, render, validate, cards,
   animations);
   `vendor/pyJianYingDraft` is upstream pyJianYingDraft (Apache-2.0, commit in UPSTREAM_COMMIT).

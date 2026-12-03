@@ -77,6 +77,12 @@ were tried and failed.
 - **PyAV is pinned below 17.** faster-whisper 1.2.1 passes `metadata_errors=` to `av.open`, which
   PyAV 19 removed.
 
+- **Gaps are refilled chunk by chunk, not by transcribing everything chunk by chunk.** A whole-file
+  pass reads better (more context, fewer single-word errors) but now and then drops whole sentences.
+  So the whole-file transcript stays, and only stretches where the speech detector heard 3 s or more
+  of speech with no word are transcribed again on their own. Speech is summed over the detector's
+  regions, because it splits a sentence at every breath and no single region was 3 s long.
+
 ## Scripted solo talks (`tools/`, skill §4b)
 
 - **The speaker chooses the takes, on paper.** Which of two readings is better can't be told from
@@ -222,6 +228,11 @@ were tried and failed.
   mishearings and roughly one mistranslated line in ten. The review edits `cues.json` and reruns
   with `--cues`.
 
+- **Vertical subtitles are sized by the short side and sit at chest height.** A 1080x1920 video gets
+  the same 54-px first line as a 1920x1080 one (16 Chinese characters fit), with the bottom edge near
+  y 1540 and a 150-px right margin: short-video apps draw the caption over the lower fifth and their
+  buttons down the right edge.
+
 ## Render (FFmpeg)
 
 - **Audio is built in Python** (`render.build_audio`): the keep ranges are joined at 48 kHz, where
@@ -232,6 +243,17 @@ were tried and failed.
 - **`--speed`** scales the whole edit after the frame-exact cut (video `setpts`, audio `atempo`,
   pitch kept); in the draft each clip gets the speed and `change_pitch` stays off; subtitle and
   card times are divided by the speed.
+
+- **HDR is tone-mapped to SDR, not passed through.** Platforms and players handle HLG and Dolby
+  Vision unevenly, and a 10-bit HLG frame written as 8-bit without conversion looks grey. zscale to
+  linear light, `tonemap=hable` with no desaturation, then BT.709, tagged bt709 on the stream.
+- **Loudness: -14 LUFS for short videos, the source's own level otherwise.** Short-video feeds play
+  near -14; a long-form episode is often listened to on its own, and normalising it would change a
+  mix someone may have set on purpose. Two-pass loudnorm with a -1.5 dBTP ceiling; the report says
+  when loudnorm had to compress instead of applying one gain.
+- **A rotated phone recording is reported at its displayed size.** ffmpeg's filters turn the frames
+  upright, so everything downstream (subtitle layout, inserts, the size check) uses the displayed
+  size, and a rotation tag left on an output is a check failure.
 
 ## Validation
 
