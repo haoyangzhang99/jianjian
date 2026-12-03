@@ -33,6 +33,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _audio import HOP, SR, envelope, load_audio, offset_before, onset_after, quiet, speech_level, threshold  # noqa: E402
 
+from jianjian.media import SDR_TAGS, probe, sdr_filter, stream_details  # noqa: E402
 from jianjian.util import find_ffmpeg  # noqa: E402
 
 TAIL, LEAD = 0.30, 0.22  # most silence kept after the last wanted word / before the next one
@@ -94,23 +95,46 @@ def source_fps(path):
     return round(float(m.group(1))) if m else 30
 
 
-def encode(segs, source, out, fps):
+def encode(segs, source, out, fps, crf=14):
     """One ffmpeg run: each segment is its own seeked input, concatenated, re-encoded once (PCM sound)."""
     cmd, fc = [find_ffmpeg(), "-hide_banner", "-loglevel", "warning", "-stats", "-y"], []
+    tonemaps, hdr = {}, False  # an iPhone HDR (HLG) recording is mapped to SDR here, once
     for i, s in enumerate(segs):
         d = s["e"] - s["s"]
-        cmd += ["-ss", f"{s['s']:.5f}", "-t", f"{d:.5f}", "-i", source if s["src"] == "source" else s["src"]]
-        fc.append(f"[{i}:v]setpts=PTS-STARTPTS,fps={fps},format=yuv420p[v{i}]")
+        path = source if s["src"] == "source" else s["src"]
+        if path not in tonemaps:
+            tonemaps[path] = sdr_filter(probe(path))
+        tm = tonemaps[path]
+        hdr = hdr or bool(tm)
+        cmd += ["-ss", f"{s['s']:.5f}", "-t", f"{d:.5f}", "-i", path]
+        fc.append(f"[{i}:v]setpts=PTS-STARTPTS,{tm + ',' if tm else ''}fps={fps},format=yuv420p[v{i}]")
         fc.append(f"[{i}:a]asetpts=PTS-STARTPTS,aresample=48000,volume={s['gain_db']}dB,afade=t=in:d=0.006,afade=t=out:st={d - 0.006:.5f}:d=0.006[a{i}]")
     fc.append("".join(f"[v{i}][a{i}]" for i in range(len(segs))) + f"concat=n={len(segs)}:v=1:a=1[v][a]")
-    cmd += ["-filter_complex", ";".join(fc), "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "fast", "-crf", "14",
-            "-g", str(fps), "-c:a", "pcm_s16le", out]
+    cmd += ["-filter_complex", ";".join(fc), "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "fast", "-crf", str(crf),
+            "-g", str(fps), *(SDR_TAGS if hdr else []), "-c:a", "pcm_s16le", out]
     subprocess.run(cmd, check=True)
+    unrotate(out)
+
+
+def unrotate(path):
+    """FFmpeg's filters turn a phone video's frames upright. If the display matrix still came along,
+    players would turn the upright frames again (the person lies on their side): drop it."""
+    if not stream_details(path)["rotation"]:
+        return
+    tmp = os.path.splitext(path)[0] + ".unrotated" + os.path.splitext(path)[1]
+    subprocess.run([find_ffmpeg(), "-v", "error", "-y", "-display_rotation", "0", "-i", path, "-map", "0",
+                    "-c", "copy", tmp], check=True)
+    os.replace(tmp, path)
+    if stream_details(path)["rotation"]:
+        raise SystemExit(f"{path} still carries a rotation tag; check it before cutting")
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("plan"); p.add_argument("out"); p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--crf", type=int, default=14,
+                   help="x264 quality: 14 (default) is near-lossless and large (about 9 GB for 6 min of 4K); "
+                        "18 is about 40% smaller (measured on iPhone 4K) and still fine as the source of a phone-sized edit")
     a = p.parse_args()
     plan = json.load(open(a.plan, encoding="utf-8"))
     base = os.path.dirname(os.path.abspath(a.plan))
@@ -127,7 +151,7 @@ def main():
     print(f"{len(segs)} segments, {sum(s['e'] - s['s'] for s in segs):.2f}s of {len(audio) / SR:.2f}s, {fps} fps")
     json.dump(segs, open(os.path.splitext(a.out)[0] + ".segments.json", "w", encoding="utf-8"), indent=1)
     if not a.dry_run:
-        encode(segs, source, a.out, fps)
+        encode(segs, source, a.out, fps, a.crf)
         print("wrote", a.out)
 
 

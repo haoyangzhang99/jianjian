@@ -97,6 +97,7 @@ def ffmpeg_caps(ffmpeg: str) -> dict:
         "version": ver,
         "major": major,
         "libass": " subtitles " in filters,
+        "zscale": " zscale " in filters,  # HDR → SDR tone mapping (media.sdr_filter)
         "videotoolbox": "h264_videotoolbox" in encoders,
         "libx264": "libx264" in encoders,
     }

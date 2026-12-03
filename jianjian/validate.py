@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import os
-from typing import List, Sequence
+from typing import List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -191,11 +191,16 @@ def _envelope_lag(ref: np.ndarray, out: np.ndarray, i: int, win: int, max_lag: i
 
 def check_render(out_path: str, src_audio: np.ndarray, keeps: Sequence[KeepRange], fps: int,
                  probe_times: Sequence[float], speed: float = 1.0, ffmpeg: str = "",
-                 insert_audio: Sequence[np.ndarray] = ()) -> dict:
-    """insert_audio: 16-kHz mono audio of the converted clips that keep ranges with media 1, 2, ... play."""
+                 insert_audio: Sequence[np.ndarray] = (), size: Optional[Tuple[int, int]] = None) -> dict:
+    """insert_audio: 16-kHz mono audio of the converted clips that keep ranges with media 1, 2, ... play.
+    size: the source's displayed (width, height); the output must match it with no rotation left on."""
     from faster_whisper import decode_audio
     problems: List[str] = []
     info = probe(out_path)
+    if info.rotation:
+        problems.append(f"output still carries a {info.rotation}° rotation tag: players would turn it again")
+    if size and (info.width, info.height) != tuple(size):
+        problems.append(f"output is {info.width}x{info.height}, source displays as {size[0]}x{size[1]}")
     expected = (keeps[-1].tl_end if keeps else 0.0) / speed
     if abs(info.duration - expected) > 0.15:
         problems.append(f"output duration {info.duration:.3f}s != expected {expected:.3f}s")

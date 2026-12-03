@@ -46,6 +46,64 @@ def run_vad(audio, threshold: float = 0.5, min_silence_ms: int = 200,
     return out
 
 
+def word_gaps(vad: List[Tuple[float, float]], words: List[dict], min_gap: float = 3.0,
+              slack: float = 0.3) -> List[Tuple[float, float]]:
+    """Stretches with no word in the transcript where the speech detector heard at least min_gap
+    seconds of speech: a whole-file pass sometimes drops whole sentences there (B6). Speech is summed
+    over the VAD regions in the stretch, since VAD splits a sentence at every short breath."""
+    cover = sorted((w["s"] - slack, w["e"] + slack) for w in words)
+    holes, t = [], float("-inf")  # word-less intervals between word covers
+    for s, e in cover:
+        if s > t:
+            holes.append((t, s))
+        t = max(t, e)
+    holes.append((t, float("inf")))
+    gaps = []
+    for h0, h1 in holes:
+        parts = [(max(a, h0), min(b, h1)) for a, b in vad if a < h1 and h0 < b]
+        if sum(b - a for a, b in parts) >= min_gap:
+            gaps.append((round(parts[0][0], 3), round(parts[-1][1], 3)))
+    return gaps
+
+
+def merge_words(words: List[dict], new: List[dict]) -> List[dict]:
+    """Add re-transcribed words, dropping any that overlap a word already there."""
+    keep = [w for w in new if not any(w["s"] < o["e"] and o["s"] < w["e"] for o in words)]
+    return sorted(words + keep, key=lambda w: w["s"])
+
+
+def fill_gaps(audio, tr: dict, gaps: List[Tuple[float, float]], model_name: str = "large-v3-turbo",
+              language: Optional[str] = None, threads: int = 0) -> int:
+    """Transcribe each gap on its own (as tools/words_by_pause.py does) and add the words to tr.
+    Returns how many words were added."""
+    from faster_whisper import WhisperModel
+    if not gaps:
+        return 0
+    repo = MODEL_ALIASES.get(model_name, model_name)
+    model = WhisperModel(repo, device="cpu", compute_type="int8",
+                         cpu_threads=threads or max(1, (os.cpu_count() or 4) - 1))
+    prompt = (VERBATIM_PROMPTS.get(tr.get("prompt"), VERBATIM_PROMPTS["bi"]) if tr.get("verbatim")
+              else {"zh": ZH_PROMPT, "en": EN_PROMPT}.get(tr.get("prompt"), BI_PROMPT))
+    dur = len(audio) / SR
+    added = []
+    for a, b in gaps:
+        s0, e0 = max(0.0, a - 0.5), min(dur, b + 0.5)  # overlapping words already there are dropped
+        segs, _ = model.transcribe(audio[int(s0 * SR):int(e0 * SR)], language=language, word_timestamps=True,
+                                   vad_filter=False, condition_on_previous_text=False, beam_size=5,
+                                   temperature=0.0, hotwords=prompt)
+        for seg in segs:
+            tr["segments"].append({"s": round(s0 + seg.start, 3), "e": round(s0 + seg.end, 3), "text": seg.text,
+                                   "lang": language, "refilled": True})
+            for w in seg.words or []:
+                added.append({"s": round(s0 + w.start, 3), "e": round(s0 + w.end, 3), "w": w.word,
+                              "p": round(w.probability, 3)})
+    del model
+    before = len(tr["words"])
+    tr["words"] = merge_words(tr["words"], added)
+    tr["segments"].sort(key=lambda s: s["s"])
+    return len(tr["words"]) - before
+
+
 def detect_languages(model, audio, n: int = 8) -> dict:
     """Detect the language of n 30-s windows spread over the audio; returns {lang: count}."""
     win = 30 * SR

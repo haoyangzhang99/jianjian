@@ -340,6 +340,13 @@ choice. **Add new pitfalls here as you find them.**
   Transcribe each stretch of speech on its own (`tools/words_by_pause.py`) before making a
   transcript for marking, and again to check a cut word by word. Chunked passes make more
   single-word errors (less context), so use them for coverage, not for spelling.
+- **The whole-file transcript dropped whole sentences again.** On a 6-minute assembled talk,
+  faster-whisper skipped about 18 s (two full sentences) and the subtitles stopped there;
+  transcribing chunk by chunk between pauses didn't. After transcription jianjian now looks for
+  stretches with no word where the speech detector heard at least 3 s of speech (summed over its
+  regions, since it splits a sentence at every breath), warns, and transcribes each on its own. On a
+  real 40-s excerpt it found and refilled both a simulated 11-s drop and a 4-s drop the whole-file
+  pass had made at the start.
 
 **Cutting**
 
@@ -468,6 +475,11 @@ choice. **Add new pitfalls here as you find them.**
   minutes, and the wording changed between runs). Match saved translations after that step.
 - **Subtitles leave out "uh/um", stutters and filler "you know / like / so"** on purpose. Keep the
   meaningful uses ("I like this", "fruit like apples").
+- **Vertical subtitles were sized by the long side.** Sizes scaled with the height, so a 1080x1920
+  video got type 1.8 times as big as a 1920x1080 one and only 8 Chinese characters fit a line.
+  They now scale with the short side; on a vertical video the lines sit at chest height (bottom
+  edge near y 1540) with a wider right margin, clear of the caption and buttons that short-video
+  apps draw over the lower part and the right edge. Landscape layout is unchanged.
 
 **Render and checks**
 
@@ -594,6 +606,36 @@ choice. **Add new pitfalls here as you find them.**
 - **Keep ffmpeg filter strings out of zsh.** `$V[v0]` is an array subscript in zsh, so the variable
   and the label vanish, and the error ("Filter not found") doesn't say why. Put the command in a
   bash script or write `${V}"[v0]"`.
+- **A phone recording was reported at its stored size, not the size it's shown at.** An iPhone held
+  upright stores 3840x2160 frames plus a display matrix ("rotate 90°"). The probe read the stored
+  size, so a vertical video was treated as landscape (subtitle sizes, inserts, checks), and a file
+  built with stream copy or a concat could keep the tag while its frames were already upright, so
+  players turned it on its side. The probe now reads the rotation from `ffmpeg -i` (PyAV doesn't give
+  it) and reports the displayed size; `tools/assemble_takes.py` removes a leftover tag after
+  encoding; the render check fails an MP4 that still has a rotation tag or isn't the source's
+  displayed size.
+- **iPhone HDR (HLG, Dolby Vision) came out grey or blown out.** The 10-bit BT.2020 HLG frames were
+  encoded as 8-bit with no colour conversion, and players that don't read the HLG tag showed them
+  washed out. The MP4, inserted clips and assembled takes now tone-map to BT.709 SDR
+  (`zscale` → linear → `tonemap=hable` → BT.709, tagged bt709). This needs an ffmpeg with zscale
+  (the bundled imageio-ffmpeg has it; Homebrew's ffmpeg 8+ doesn't); without it the log warns.
+  `-color_trc` given as an output option isn't written by libx264 in ffmpeg 7: to make a test file
+  tagged HLG, use `setparams=color_trc=arib-std-b67:...` in the filter chain.
+- **A closing animation vanished a few frames before the video ended.** Its end frame was computed
+  from the rounded edited length, a few frames short of what the render actually produced (with
+  `--speed` more so), and the overlay let the video show through after the clip ran out. An
+  animation whose `to` reaches the end of the video now holds its last frame
+  (`overlay=eof_action=repeat`) to the real last frame.
+- **Phone recordings are quiet.** A talk recorded on a phone measured -33 LUFS, far under
+  the -14 that short-video feeds play at, so it sounded weak next to other videos. `--loudness`
+  normalises the edit with two-pass loudnorm (true peak -1.5 dBTP; -14 by default with
+  `--preset shorts`) and the report gives the MP4's loudness either way. loudnorm keeps one gain
+  only when the peaks allow it; otherwise it falls back to dynamic mode (a compressor), and
+  the report says so.
+- **Three ffmpeg habits that cost time.** When grabbing a frame with burned subtitles, `-ss` before
+  `-i` resets timestamps, so the subtitles don't show: add `-copyts`. `trim` followed by `tpad`
+  doesn't make a video longer; limit the input with `-t` instead. `-shortest` together with `apad`
+  cuts at the wrong place.
 
 **Models**
 
