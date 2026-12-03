@@ -2,7 +2,7 @@
 
 Thanks for helping. A few things make reviews quick:
 
-- **Discuss big changes first** in an issue, especially anything touching the Jianying draft
+- **Discuss big changes first** in an issue, especially anything touching the Kdenlive project
   format, timing/sync, or the review workflow.
 - **Read [docs/DECISIONS.md](docs/DECISIONS.md)** before changing how transcription, cutting,
   translation or rendering works. Several obvious alternatives were tried and failed; the file says

@@ -1,7 +1,6 @@
 """Explainer animations (--animations): placed on the final timeline, timing handed to the page,
-overlaid in the MP4 and put on their own track in the draft."""
+overlaid in the MP4 and put on their own track in the Kdenlive project."""
 import json
-import os
 import subprocess
 
 import pytest
@@ -108,25 +107,6 @@ def test_render_overlays_the_animation_only_while_it_plays(tmp_path):
     assert luma(2.5, 40) > 220 and luma(2.5, 260) < 30  # during: the box, and the frame shows through
     assert luma(3.5, 40) < 30                        # after: gone again
     assert abs(probe(out).duration - 5.0) < 0.1      # the overlay doesn't change the length
-
-
-def test_draft_puts_animations_on_their_own_track_above_the_recording(tmp_path):
-    from jianjian.draft import build_draft, summarize_draft
-    from jianjian.media import MediaInfo
-    from jianjian.validate import check_draft
-
-    src, anim = tmp_path / "src.mp4", tmp_path / "anim.mov"
-    src.write_bytes(b"")
-    anim.write_bytes(b"")
-    info = MediaInfo(str(src), 20.0, 1920, 1080, 30.0, True)
-    keeps = keep_ranges_from_cuts([(2.0, 4.0)], 20.0, 30)
-    staged = build_draft(str(tmp_path / "staging"), "t", info, str(src), keeps, [], 30, final_root="/x",
-                         speed=1.5, animations=[(str(anim), MediaInfo(str(anim), 2.0, 1920, 1080, 30.0, False), 60, 120)])
-    tracks = summarize_draft(staged)["tracks"]
-    assert [(t["type"], t["name"]) for t in tracks][:2] == [("video", "main"), ("video", "animations")]
-    assert tracks[1]["spans"][0][:4] == (2_000_000, 2_000_000, 0, 2_000_000)  # plays at normal speed
-    chk = check_draft(staged, keeps, 30, str(src), speed=1.5, animations=[str(anim)])
-    assert chk["ok"], chk["problems"]
 
 
 def test_inserted_clips_move_animations_and_dont_count_as_recording(tmp_path, caplog):

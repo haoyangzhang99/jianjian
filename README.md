@@ -1,15 +1,15 @@
 # jianjian 剪剪
 
-**Turn a podcast or video-call recording into an edited project for
-[Kdenlive](https://kdenlive.org) (open source) or Jianying Pro (剪映专业版), locally and for free.**
-Long pauses and filler words are trimmed, synchronized Chinese + English subtitles are added, and
-you get both an editable project and a finished MP4.
+**Edit a talk, podcast or video-call recording on your Mac, locally and for free.** Long pauses
+and filler words are trimmed, synchronized Chinese + English subtitles are added, and you get a
+finished MP4 — plus, if you want to adjust the edit by hand, a project for
+[Kdenlive](https://kdenlive.org) (open source).
 
 - **Pause trimming** with presets for Shorts, YouTube, conversations, podcasts and interviews
 - **Filler-word removal** (optional): uh / um and stutters automatically; "like / you know" after review
 - **Bilingual subtitles**, transcribed and translated on your Mac (Whisper + Qwen2.5 via MLX)
-- **A new, editable Kdenlive project** (the default) or **Jianying draft** that references your
-  original file, plus an **MP4** with burned-in subtitles, rendered by FFmpeg
+- **An MP4** with burned-in subtitles, rendered by FFmpeg, and on request (`--project kdenlive`)
+  **a new, editable Kdenlive project** that references your original file
 - **Optional speed-up** (e.g. 1.05×) with the voice pitch kept
 - **Cold open** (optional): start a short video on a hook line from later in the recording
 - **Built for coding agents** (Claude Code, Codex): a skill maps plain-language requests to the tool
@@ -19,20 +19,18 @@ download open-source packages and models. The one exception is the optional `--a
 fetches HyperFrames and a headless Chrome the first time it runs, and the starter animation page
 loads GSAP from a CDN on each render (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 
-> jianjian is an independent project. It is not affiliated with or endorsed by ByteDance, the
-> maker of Jianying / CapCut, or with KDE. Jianying's draft format is undocumented; a Jianying
-> update can break draft generation. Tested with Jianying Pro 11.5 and Kdenlive 25.12.2 on macOS.
+> jianjian is an independent project, not affiliated with or endorsed by KDE. Tested with
+> Kdenlive 25.12.2 on macOS. Want music or stickers? Drop the MP4 into any editor you like.
 
 ## Requirements
 
 - An Apple Silicon Mac (MLX translation needs it)
 - An arm64 Python 3.10–3.13, or [`uv`](https://github.com/astral-sh/uv)
 - About 12 GB of free disk for packages and models
-- An editor for the project (optional: the MP4 doesn't need one):
-  - [Kdenlive](https://kdenlive.org), free and open source, the default. On macOS 27, use
-    [Kdenlive 25.12.2](https://download.kde.org/Attic/kdenlive/25.12/macOS/): 26.04 and later crash
-    at startup there (see Pitfalls). Elsewhere `brew install --cask kdenlive` is fine.
-  - Jianying Pro, used instead when Kdenlive isn't installed, or with `--editor jianying`
+- [Kdenlive](https://kdenlive.org) only if you want a project to adjust (`--project kdenlive`; the
+  MP4 doesn't need it). On macOS 27, use
+  [Kdenlive 25.12.2](https://download.kde.org/Attic/kdenlive/25.12/macOS/): 26.04 and later crash
+  at startup there (see Pitfalls). Elsewhere `brew install --cask kdenlive` is fine.
 - Node.js 22+ for explainer animations (optional: only `--animations` needs it; `brew install node`)
 
 ## Install
@@ -55,10 +53,9 @@ Setup:
 - Links `skill/` into `~/.agents/skills`, `~/.codex/skills` and `~/.claude/skills`, for whichever
   of those already exist, so coding agents can use it from plain language.
 
-No macOS permissions are needed. jianjian reads and writes files only: your video folder, a new
-`<name>_edit/` output folder (where the Kdenlive project goes), and, for a Jianying draft,
-Jianying's drafts folder (`~/Movies/JianyingPro/User Data/Projects/com.lveditor.draft/`). It never
-overwrites a project or draft; it only adds new ones.
+No macOS permissions are needed. jianjian reads your video and writes only into a new
+`<name>_edit/` output folder next to it. It never overwrites an MP4 or a project; it only adds new
+ones.
 
 ## Quick start
 
@@ -74,8 +71,8 @@ Or ask your coding agent in plain language:
 > Edit ~/Videos/episode.mp4: trim the pauses, cut filler words, add Chinese and English
 > subtitles, and export it.
 
-The agent asks which pause preset to use before it starts, and whether you want just an MP4 or a
-project to adjust in a video editor (see `skill/SKILL.md`). For Douyin,
+The agent asks which pause preset to use before it starts (see `skill/SKILL.md`); you get an MP4,
+and a Kdenlive project too if you ask for one. For Douyin,
 Xiaohongshu or Shorts it also proposes a 3 / 15 / 30 s opening (hook, value, structure) and trims
 the preamble so the edit opens on the hook, or moves a later hook line to the front with `--hook`.
 
@@ -91,16 +88,12 @@ Output goes to `<video folder>/<name>_edit/`:
 | `cues.json` | Every subtitle line with its translation; edit it and rerun with `--cues` |
 | `fillers.json`, `fillers_review.md` | Filler-word candidates and decisions (with `--cut-fillers`) |
 | `cuts.json` | The exact keep ranges and removed pauses / fillers |
-| `<project>.kdenlive`, `<project>.kdenlive.ass` | The Kdenlive project and its subtitle track (keep them together) |
-| `jianying_draft/` | With `--editor jianying`: a copy of the generated draft; the live one is inside Jianying |
+| `<project>.kdenlive`, `<project>.kdenlive.ass` | With `--project kdenlive`: the Kdenlive project and its subtitle track (keep them together) |
 
 Open the `.kdenlive` file in Kdenlive (File → Open). The timeline has the sound of each kept range
 on A1 and its picture on V1 (grouped, so they move together), explainer animations on V2, and the
 subtitles (with cards on a second layer) on Kdenlive's subtitle track. Export from Kdenlive with
 Render, or use jianjian's MP4.
-
-In Jianying, the draft appears under 首页 → 本地草稿. If Jianying was already open, go back to the
-home page, or restart Jianying if it still doesn't show.
 
 ## Pause presets
 
@@ -138,9 +131,9 @@ ideal for YouTube, auto-editor keeps 0.2 s each side, and Chinese 口播 guidanc
 | `--translations FILE` | | Import fixed or better translations (`{"id": "text"}`) |
 | `--cards FILE` | | Explainer cards: `[{"at": src_seconds, "duration": 6, "title": "", "text": ""}]` |
 | `--animations FILE` | | Explainer animations over the talk: `[{"html": "page.html", "from": src_seconds, "to": src_seconds, "beats": {"name": src_seconds}, "data": {}}]`. Each page is a [HyperFrames](https://github.com/heygen-com/hyperframes) composition (needs Node.js 22+), rendered to a transparent clip on its own track; see skill/SKILL.md §5b and the starter `skill/animations/steps.html`. |
-| `--editor auto\|kdenlive\|jianying` | auto | The editor project: `auto` writes a Kdenlive project, or a Jianying draft when only Jianying is installed |
-| `--draft-name NAME` | `<name>_auto_<date>` | Name of the Kdenlive project / Jianying draft |
-| `--no-draft` / `--no-render` / `--no-install` | | Skip the editor project, skip the MP4, or build the Jianying draft without adding it to Jianying |
+| `--project none\|kdenlive` | none | Also write a Kdenlive project to adjust the edit by hand |
+| `--project-name NAME` | `<name>_auto_<date>` | Name of the Kdenlive project |
+| `--no-render` | | Skip the MP4 (e.g. only subtitles, or only the project) |
 | `--no-burn` / `--soft-subs` | | Don't burn in subtitles / also add selectable subtitle tracks |
 | `--fps 30` | 30 | Timeline frame rate; every cut is snapped to this frame grid |
 
@@ -211,14 +204,14 @@ video ─► 16 kHz audio ─► Silero VAD ─┐
                     └─► faster-whisper (word timestamps) ─┤ (+ verbatim pass for filler words)
                                                           ├─► keep ranges, snapped to 1/fps
                                                           │      │
-             subtitle cues ◄─ word grouping ◄─────────────┘      ├─► Kdenlive project, or Jianying draft
+             subtitle cues ◄─ word grouping ◄─────────────┘      ├─► Kdenlive project (on request)
                 │                                                │      clips = keep ranges of the ORIGINAL file
           MLX translation (Qwen2.5)                              │      subtitles = bilingual cues on the edit
                 │                                                └─► FFmpeg render (same keep ranges)
                 └──────────────── remapped onto edited timeline ─────────► SRT / ASS / burned-in MP4
 ```
 
-- **Sync.** The Kdenlive / Jianying timeline, the render and the subtitles all use the same frame-snapped keep
+- **Sync.** The Kdenlive timeline, the render and the subtitles all use the same frame-snapped keep
   ranges, so the edit can't drift over hundreds of cuts. Each render is checked automatically by
   cross-correlating its audio with the expected audio.
 - **Fillers** come from a second, verbatim Whisper pass and are re-located on the waveform, because
@@ -226,15 +219,15 @@ video ─► 16 kHz audio ─► Silero VAD ─┐
   and get a short audio fade.
 - **Translation** works one whole sentence at a time, then splits each translation back over that
   sentence's subtitle lines at word boundaries.
-- **Projects.** jianjian never edits an existing project or draft (Jianying 6+ encrypts drafts it
-  saves, and a Kdenlive project may hold your own edits); it writes a new one.
+- **Projects.** jianjian never edits an existing project (it may hold your own edits) or overwrites
+  an MP4; it writes new ones.
 
 [docs/DECISIONS.md](docs/DECISIONS.md) explains each design choice and the test result behind it.
 
 ## Capability report
 
-Tested on an Apple Silicon Mac (48 GB RAM, Jianying Pro 11.5) with a 15-minute, two-speaker English
-conversation recorded on a video call. A full run (transcribe, translate, draft, render) took about
+Tested on an Apple Silicon Mac (48 GB RAM) with a 15-minute, two-speaker English
+conversation recorded on a video call. A full run (transcribe, translate, render) took about
 4.5 minutes; expect roughly 15–20 minutes for a 60-minute episode.
 
 **Fully automated and tested**
@@ -244,12 +237,11 @@ conversation recorded on a video call. A full run (transcribe, translate, draft,
 | Pause trimming | `conversation` preset: 15:00 → 12:20 together with filler cuts. Cuts snapped to the 1/30 s grid, never inside a word. |
 | Filler words | 234 candidates; 117 uh/um and 28 stutter repeats cut automatically. Re-transcribing the edit: 0 real words cut, 13 of 118 uh/um still audible (mostly glued to a word). |
 | Transcription | faster-whisper large-v3-turbo on the CPU, about 10× realtime, punctuated throughout |
-| Bilingual subtitles | 258 lines; one text box per line in Jianying (no overlap when lines wrap); burned into the MP4 |
+| Bilingual subtitles | 258 lines, burned into the MP4 |
 | Translation | Qwen2.5-7B via MLX, en → zh, about 0.4 s per sentence, 0 failed lines |
-| Jianying draft | New draft in 本地草稿: 1 video track referencing the original file, 1 bilingual text track; opens in Jianying 11.5 |
 | MP4 export | 1080p, 30 fps, VideoToolbox; duration exact, A/V sync within 10 ms at every probe (also at 1.05×) |
 | Speed-up | 1.05×: subtitle starts vs spoken words median −3 ms, no drift |
-| Cold open (`--hook`) | A line from 10:16 played first, as a teaser and moved (also with two hooks): the draft and MP4 open on it, its subtitles start at 0.07 s on the spoken word, all sync probes within 10 ms (also at 1.05×) |
+| Cold open (`--hook`) | A line from 10:16 played first, as a teaser and moved (also with two hooks): the MP4 opens on it, its subtitles start at 0.07 s on the spoken word, all sync probes within 10 ms (also at 1.05×) |
 | Validation | `report.md` lists each check; the command exits with code 2 if one fails |
 
 **Partially automated**
@@ -259,19 +251,18 @@ conversation recorded on a video call. A full run (transcribe, translate, draft,
 - **Contextual fillers** (like / so / you know / restarts) are listed for review: 36 of 84 were cut.
   The review also kept "repeats" that were really two speakers echoing each other.
 - **Explainer cards** (`--cards`) are built but not yet tested on a real episode.
-- **Kdenlive project** (the default editor project) is not yet tested on a real episode. On a
+- **Kdenlive project** (`--project kdenlive`) is not yet tested on a real episode. On a
   20-s test video with four cuts, an inserted clip, a transparent animation, bilingual subtitles and
   a card: Kdenlive 25.12.2 opens it with every clip in place, and MLT (`melt`, Kdenlive's renderer)
-  plays it with the sound 0 ms off at every probe. A real 32-s interview clip, rerun from an
-  earlier Jianying job (no cuts, reviewed bilingual subtitles), opens in Kdenlive 25.12.2 with both
+  plays it with the sound 0 ms off at every probe. A real 32-s interview clip (no cuts, reviewed
+  bilingual subtitles) opens in Kdenlive 25.12.2 with both
   subtitle lines and their styles; its melt render shows the same picture and subtitles as
   jianjian's MP4, with the sound 0 ms off at every probe. With `--speed` the clips play faster
   without keeping the pitch (Pitfalls → Kdenlive).
 - **Explainer animations** (`--animations`, prototype): the agent picks the moments and writes the
   pages; jianjian times them to the words, renders them with HyperFrames and overlays them. On the
   test recording: two 30-s animations rendered in about 12 s each, every step appeared on its word
-  after cuts and 1.05×, the MP4's sync probes stayed within 10 ms, and Jianying 11.5 shows the
-  ProRes 4444 clips as transparent on their own track.
+  after cuts and 1.05×, and the MP4's sync probes stayed within 10 ms.
 - **Chinese and mixed zh/en audio:** the code paths exist but are not yet tested on real audio.
 - **Scripted solo talks with retakes** (`tools/words_by_pause.py`, `tools/marking.py`,
   `tools/assemble_takes.py`; skill §4b): the speaker marks a transcript, and the tools drop the
@@ -281,44 +272,22 @@ conversation recorded on a video call. A full run (transcribe, translate, draft,
 
 **Manual**
 
-- Exporting from inside Kdenlive (Render) or Jianying (导出); jianjian's MP4 is the automated export.
-- Edits made in Jianying after opening the draft. To change something automated, rerun jianjian;
-  it creates a new draft.
+- Exporting from inside Kdenlive (Render); jianjian's MP4 is the automated export.
+- Edits made by hand in Kdenlive. To change something automated, rerun jianjian; it writes a new
+  project.
 - Listening to the cuts before publishing.
 
 **Unsupported**
 
-- Reading or re-editing drafts Jianying has saved (they are encrypted).
-- Automated export through Jianying on macOS.
+- Jianying (剪映) drafts: removed in 2026-12 (see Pitfalls → History). Drop the MP4 into Jianying
+  if you want its music, stickers or effects.
 - Speaker labels (diarization).
-- Jianying templates, stickers or effects; the draft holds video and text tracks only (animations
-  are rendered video clips, not Jianying effects).
 
 ## Pitfalls
 
 Every mistake found while building and using jianjian is written down here: what went wrong, why,
 and what to do. [docs/DECISIONS.md](docs/DECISIONS.md) has the longer story behind each design
 choice. **Add new pitfalls here as you find them.**
-
-**Jianying**
-
-- **Never update a draft in place; always add a new one.** Jianying encrypts `draft_info.json` only
-  when it *saves*. A draft that is open in Jianying, or was opened without saving, still looks like
-  untouched plain JSON — and Jianying later saves its in-memory copy over any change made on disk.
-  "Still plain JSON" does not mean "never opened". (Signs it was opened: a `Timelines/` folder or a
-  `.locked` file in the draft folder.)
-- **Drafts point to media by absolute path.** Moving or renaming the source video (or an export
-  left in Downloads) turns the clips "offline". Copy files to a stable folder before building a
-  draft on them.
-- **Two separate subtitle tracks overlapped** whenever a line wrapped: Jianying grows a text box up
-  and down from its centre. Use one text box per subtitle with a style range per language.
-- **Cut parts are hidden, not deleted.** Each clip plays a range of the original file, so the
-  playhead jumps at every cut and a clip's edge can be dragged out to bring removed audio back.
-  This is expected, not a bug.
-- **Jianying exports 44.1 kHz stereo, about 3 dB quieter than a mono source.** Don't read that as
-  an editing choice when comparing someone's export with jianjian's output.
-- **A name clash renamed the staging draft even with `--no-install`,** so a manual copy picked up a
-  stale folder. Fixed; always verify the installed draft, not just the copy step.
 
 **Kdenlive**
 
@@ -467,7 +436,7 @@ choice. **Add new pitfalls here as you find them.**
 - **Translating several lines per request let the model shift text into the neighbouring line.**
   Translate one sentence at a time and split it back over its lines.
 - **Subtitle text must follow the final edit, not an earlier one.** When someone edits the video
-  further (e.g. in Jianying), rebuild each line's text from the edited video's own audio. Patching
+  further (e.g. in another editor), rebuild each line's text from the edited video's own audio. Patching
   the old text fails: a stutter copy that is already shown once gets deleted again, and a cut that
   spans several lines is missed.
 - **Placing old subtitle lines on a new edit by matching words leaves gaps** when words are
@@ -540,8 +509,8 @@ choice. **Add new pitfalls here as you find them.**
   like PingFang SC, and `--quiet` also hid that message. Declare every font
   (`@font-face { font-family: "PingFang SC"; src: local("PingFang SC"); }`); jianjian no longer
   passes `--quiet` and shows the lint findings.
-- **A rerun overwrote the animation clips an installed draft used.** The draft points at files in
-  the output folder, so re-rendering a changed page under the same name changed the older draft
+- **A rerun overwrote the animation clips an earlier project used.** A project points at files in
+  the output folder, so re-rendering a changed page under the same name changed the older project
   too. Clips are now named by a hash of what was rendered; old ones stay until you delete them.
 - **The default animation box covered a face.** On a side-by-side video call the top-right box sat
   on the second speaker. Look at a frame before choosing where an animation goes; the starter has
@@ -665,6 +634,10 @@ choice. **Add new pitfalls here as you find them.**
   `-i` resets timestamps, so the subtitles don't show: add `-copyts`. `trim` followed by `tpad`
   doesn't make a video longer; limit the input with `-t` instead. `-shortest` together with `apad`
   cuts at the wrong place.
+- **Moving the render's temporary files into `work/` broke burned-in subtitles.** ffmpeg runs with
+  the MP4's folder as its working directory and names the `.ass` file relatively, which avoids
+  escaping a full path inside the `subtitles` filter; run from `work/`, it couldn't find the file
+  ("Unable to open talk.bilingual.ass"). `_render_filter.txt` stays next to the MP4.
 - **A second run overwrote the MP4 someone had already reviewed.** Every run wrote
   `<name>_edited.mp4`. Now an existing MP4 is kept and the new one is `_edited_2.mp4`, `_3` …;
   `report.md` and `job.json` name the file each run made.
@@ -682,6 +655,29 @@ choice. **Add new pitfalls here as you find them.**
   current format (`vad.json` with `source`, `transcript.raw.json`) and check the log says "reusing
   cache".
 
+**History: Jianying drafts (removed 2026-12)**
+
+jianjian used to write Jianying Pro (剪映专业版) drafts. They were removed: the format is
+undocumented and encrypted once Jianying saves it, the library behind it could break with any
+Jianying update, and the MP4 already covers what people used the draft for. What that work taught
+still applies to any editor project:
+
+- **Never update a draft in place; always add a new one.** Jianying encrypts `draft_info.json` only
+  when it *saves*. A draft that is open in Jianying, or was opened without saving, still looks like
+  untouched plain JSON — and Jianying later saves its in-memory copy over any change made on disk.
+  "Still plain JSON" does not mean "never opened". (Signs it was opened: a `Timelines/` folder or a
+  `.locked` file in the draft folder.)
+- **Drafts point to media by absolute path.** Moving or renaming the source video (or an export
+  left in Downloads) turns the clips "offline". Copy files to a stable folder before building a
+  draft on them.
+- **Two separate subtitle tracks overlapped** whenever a line wrapped: Jianying grows a text box up
+  and down from its centre. Use one text box per subtitle with a style range per language.
+- **Cut parts are hidden, not deleted.** Each clip plays a range of the original file, so the
+  playhead jumps at every cut and a clip's edge can be dragged out to bring removed audio back.
+  This is expected, not a bug.
+- **Jianying exports 44.1 kHz stereo, about 3 dB quieter than a mono source.** Don't read that as
+  an editing choice when comparing someone's export with jianjian's output.
+
 **Models**
 
 - **Qwen2.5-3B is not open source** ("qwen-research" license). The low-RAM fallback is Qwen2.5-1.5B.
@@ -694,8 +690,6 @@ choice. **Add new pitfalls here as you find them.**
 | `jianjian: command not found` | Add `~/.local/bin` to your PATH, or run `bin/jianjian` from the repo |
 | Kdenlive crashes at startup | On macOS 27, install [Kdenlive 25.12.2](https://download.kde.org/Attic/kdenlive/25.12/macOS/) instead of 26.x (`jianjian doctor` warns). Kdenlive's first run also shows a Quick Setup dialog: click Start Editing. |
 | Media offline in Kdenlive | The source video was moved or renamed. Put it back, or rerun jianjian. |
-| Draft doesn't appear in Jianying | Go back to the Jianying home page or restart Jianying, then check `report.md` → "Installed at" |
-| Clips show as missing/offline in Jianying | The source video was moved or renamed. Put it back, or rerun jianjian. |
 | Model download fails or is slow | Setup is resumable, so re-run it. In mainland China, `export HF_ENDPOINT=https://hf-mirror.com` first. |
 | Subtitles too long | `--max-chars 16` for shorter lines |
 | Cuts feel too aggressive | A gentler preset (`podcast`, `interview`), or raise `--keep-pause` |
@@ -710,6 +704,6 @@ with `.venv/bin/python -m pytest` (they need no models).
 
 ## License
 
-jianjian is released under the [MIT License](LICENSE). It bundles pyJianYingDraft (Apache-2.0) and
-downloads third-party models and packages under their own licenses; see
+jianjian is released under the [MIT License](LICENSE). It downloads third-party models and
+packages under their own licenses; see
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -1,6 +1,6 @@
 """Clips put into the edit (--insert): a film scene, a screen recording, B-roll with its own sound.
 
-Each clip is converted once into a file that fits the edit, so the draft, the MP4 render and the
+Each clip is converted once into a file that fits the edit, so the Kdenlive project, the MP4 render and the
 checks treat it like the recording itself:
 - scaled to fit the frame and padded (never cropped: a screen recording of a film keeps the
   film's own subtitles in the black bar under the picture, and a crop would cut them off);

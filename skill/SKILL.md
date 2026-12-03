@@ -1,9 +1,9 @@
 ---
 name: jianjian
-description: Edit a podcast/meeting video on this Mac — remove long pauses, add synchronized Chinese+English subtitles, optional explainer cards, create an editable Kdenlive project (or a Jianying Pro 剪映专业版 draft) and export an MP4. Use when the user asks to edit/cut/subtitle a podcast or episode, "剪播客", "去掉停顿", "加双语字幕", or to make a Kdenlive or Jianying project from a recording, including short videos for Douyin (抖音), Xiaohongshu (小红书) or Shorts, a scripted solo talk with retakes to remove, and explainer visuals over the talk or filling the screen with the speaker in a small window. Also use it to split a finished episode into parts or pick and cut highlights ("切片", "高光", "clips", "highlights") for Douyin, TikTok, Reels or Shorts.
+description: Edit a podcast/meeting video on this Mac — remove long pauses, add synchronized Chinese+English subtitles, optional explainer cards, export an MP4 (and, on request, an editable Kdenlive project). Use when the user asks to edit/cut/subtitle a podcast or episode, "剪播客", "去掉停顿", "加双语字幕", or to make a Kdenlive project from a recording, including short videos for Douyin (抖音), Xiaohongshu (小红书) or Shorts, a scripted solo talk with retakes to remove, and explainer visuals over the talk or filling the screen with the speaker in a small window. Also use it to split a finished episode into parts or pick and cut highlights ("切片", "高光", "clips", "highlights") for Douyin, TikTok, Reels or Shorts.
 ---
 
-# Podcast → Kdenlive / Jianying pipeline (jianjian)
+# Local video editing → MP4 (jianjian)
 
 Everything runs locally. Tool: the `jianjian` command (`setup.sh` links it into `~/.local/bin`); call it
 `JIANJIAN` below. If it isn't on the PATH, it is `bin/jianjian` in the jianjian repo — this skill folder is a
@@ -32,11 +32,10 @@ already chosen.
 If unsure, suggest one: `conversation` for a two-person YouTube show, `podcast` for audio-first.
 `jianjian presets` prints the list. Exact values: `--max-pause S --keep-pause S`.
 
-In the same message, ask what they want out of it: "直接生成一个 MP4，还是在视频编辑器里打开、方便自己手动调整？"
-(an MP4 ready to post, or a Kdenlive / Jianying project to adjust by hand). Skip the question only
-when they already said, e.g. "只要 MP4", "open it in Kdenlive", "做个剪映草稿". MP4 only →
-`--no-draft`; editor → the default (the project, plus an MP4 to compare against). Reruns of the
-same video keep the answer.
+jianjian makes an MP4. Add a Kdenlive project (`--project kdenlive`) only when they want to adjust
+the edit by hand ("open it in Kdenlive", "我想自己再调"); don't ask otherwise. Jianying (剪映)
+drafts are no longer made: if they want Jianying's music or stickers, tell them to drop the MP4
+into Jianying.
 
 **Scripted solo talk (口播, read from a script):** in the same message, also ask whether they want
 to go through the transcript before the cut, and recommend it: "要不要先过一遍逐字稿？我会把你实际说的
@@ -87,7 +86,7 @@ another preset add `--loudness -14` for a short video. `report.md` gives the MP4
    By default the hook plays first and again at its original place (`--hook-mode teaser`, like a
    精彩预告); `--hook-mode move` plays it only at the start. Ask which the user wants: a teaser
    repeats the line, a move takes it out of its context. Pauses and fillers inside the hook stay
-   cut, its subtitles appear at 0 s, and the draft, MP4 and checks all follow the new order. If the
+   cut, its subtitles appear at 0 s, and the project, MP4 and checks all follow the new order. If the
    recording has no usable hook, offer to record a 3-second hook line to add in the editor, or
    (weaker) a card at 0 s with the hook as text (`--cards`, see §5). Never claim the structure is
    met when it isn't.
@@ -97,7 +96,6 @@ another preset add `--loudness -14` for a short video. `report.md` gives the MP4
 | User says | Flags |
 |---|---|
 | pause pace | `--preset NAME`: **always ask first**, §0 |
-| MP4 or editor project | **ask first** unless they said, §0 (MP4 only: `--no-draft`) |
 | for Douyin / 小红书 / Shorts / 短视频 | suggest `--preset shorts` and the 3/15/30 s opening plan (§0b) |
 | open on a later line / cold open / 先放高光 | `--hook START-END` (source time; `--hook-mode move` to not repeat it), §0b |
 | put this clip / scene / B-roll in / 插入片段 | `--insert AT=CLIP` (source time; plays at normal speed with its own sound), §4 |
@@ -109,10 +107,10 @@ another preset add `--loudness -14` for a short video. `report.md` gives the MP4
 | Chinese only / English only / no subtitles | `--subs zh` / `--subs en` / `--subs none` |
 | the podcast is all Chinese (more accurate) | `--lang zh` (default `auto` handles mixed zh/en speakers) |
 | don't burn subtitles into the MP4 | `--no-burn` (add `--soft-subs` for selectable tracks) |
-| only the editor project, no export | `--no-render` |
-| only the MP4 / 只要 MP4 | `--no-draft` |
-| name the project | `--draft-name "..."` |
-| for Jianying / 剪映 instead of Kdenlive | `--editor jianying` (default `auto`: Kdenlive, or Jianying when only Jianying is installed) |
+| a project to adjust by hand / open it in Kdenlive | `--project kdenlive` |
+| only the Kdenlive project, no export | `--project kdenlive --no-render` |
+| name the project | `--project-name "..."` |
+| for Jianying / 剪映 | not supported any more: give them the MP4 to drop into Jianying |
 | term list for translation | `--glossary terms.txt` (lines `源词 = target`) |
 | explainer animation / 演示动画 / show a diagram while I talk | `--animations animations.json` (HyperFrames pages, source time), §5b |
 | scripted solo talk (口播) / retakes / 有几句说了两三遍 / give me a transcript to mark | ask whether to go through the marking transcript first and recommend it (§0); then the transcript, their edit, the assembled source, §4b |
@@ -138,8 +136,8 @@ MP4 path from `report.md`, and use `jianjian rerun <out>` to repeat a run.
 ## 3. Check and report
 
 Read `<out>/report.md`. Report to the user: edited length and how much was removed, number of
-subtitle lines, the editor project (the `.kdenlive` file to open in Kdenlive, or the Jianying draft
-name in Jianying's 本地草稿 list), the MP4 path, and
+subtitle lines, the MP4 path, the Kdenlive project if one was made (the `.kdenlive` file to open in
+Kdenlive), and
 any PROBLEMS lines. Also pass on what the report says about the source and the transcript: HDR
 mapped to SDR, a phone's rotation, the loudness, and any "speech the whole-file transcript missed"
 (jianjian has already transcribed those stretches on their own; if words are still missing there,
@@ -214,7 +212,7 @@ transcript first and cut from what they kept. Ask before starting (§0); they ca
    the last word before a cut gone, a false start that neither transcript had shown. Fix the plan
    and assemble again. After a single-word `cut`, transcribe just that sentence on its own. A word
    glued to its neighbours, with no dip on either side, can't be cut cleanly: keep it and tell them.
-8. **Cut the pauses:** `JIANJIAN edit assembled.mov --preset … --no-draft --no-burn` with the
+8. **Cut the pauses:** `JIANJIAN edit assembled.mov --preset … --no-burn` with the
    preset and speed agreed in §0 (`--speed 1.2` for a short-video talk). Write the subtitles from
    the lines they kept (§5), not from the automatic cues.
 9. **Report** the final length against the script's target, anything you could not cut and why, and
@@ -248,7 +246,7 @@ fillers are removed.
 
 The automatic subtitles are well timed but not publish-ready: expect wrong proper names (film
 titles, people, brands), a few mishearings, and about 1 in 10 lines mistranslated. Review all of
-`cues.json`, then rerun with `--cues` as below. That rerun only rebuilds the draft and MP4, about
+`cues.json`, then rerun with `--cues` as below. That rerun only rebuilds the subtitles and MP4, about
 2 min for 15 min of video. Don't put names into the transcription prompt: it made Whisper loop.
 
 
@@ -296,9 +294,9 @@ the project (move, resize or delete it there) and is overlaid in the MP4 under t
    top right suits one speaker filling the frame, but on a side-by-side video call it covers the
    second speaker; use `"layout": "band"` in `data` there (a strip in the empty band above the picture). Declare every font with `@font-face`
    (a system font: `src: local("PingFang SC")`), or HyperFrames refuses the render.
-5. Rerun with `--animations animations.json`. Rendered clips are cached in `<out>/animations/` (the
-   draft uses those files, so keep the folder); only changed pages are rendered again, into new
-   files, so older drafts keep theirs. Delete clips no draft uses any more (about 140 MB per 30 s). Check the
+5. Rerun with `--animations animations.json`. Rendered clips are cached in `<out>/animations/` (a
+   Kdenlive project uses those files, so keep the folder); only changed pages are rendered again,
+   into new files, so older projects keep theirs. Delete clips no project uses any more (about 140 MB per 30 s). Check the
    MP4 at each animation, and look at one frame before showing the user (`ffmpeg -ss T -i <mp4>
    -frames:v 1 frame.png`).
 6. **Vertical talk with a brief:** if a production brief lists the cues, follow its anchors, but
@@ -320,7 +318,7 @@ title, a progress marker, a show title and the subtitles inside the page. `--ani
 this (it overlays clips on the full-frame recording), so build one HyperFrames composition for the
 whole video and render it directly:
 
-1. Make the clean cut first (`--no-burn`, `--no-draft`), and copy `<name>_edited.mp4` (muted
+1. Make the clean cut first (`--no-burn`), and copy the MP4 named in `report.md` (muted
    `<video class="clip">`) and its audio (a separate `<audio class="clip">`) into the project's
    `assets/`.
 2. Write the page from a template with a small build script: keep `animations.json` in source
@@ -364,7 +362,7 @@ judgement made from the transcript; cutting is `JIANJIAN clips`.
 
 1. **Get timed text for the exact video being cut.** If it is jianjian's own MP4, use
    `<out>/<name>.bilingual.srt` (already on the final timeline). If the user re-exported or joined
-   parts in Jianying, check the length matches and compare the audio at a few points before reusing
+   parts in another editor, check the length matches and compare the audio at a few points before reusing
    those times; otherwise transcribe the video first. Times are seconds in that video.
 2. **Series parts:** cut where the topic changes, 2–6 min each, so each part starts with a line a
    new viewer can follow. Name each part after its topic.
@@ -439,8 +437,6 @@ on this machine and is never committed.
 
 - Before the first edit on a Mac, run `JIANJIAN doctor`: on macOS 27, Kdenlive 26.04 and later crash
   at startup; tell the user to install Kdenlive 25.12.2 (README → Pitfalls → Kdenlive).
-- Never modify or delete the source video or existing Kdenlive projects / Jianying drafts. jianjian only adds a new one
-  (it auto-renames on a name clash) and writes into the output folder.
-- Jianying 6+ encrypts drafts it saves, so a draft can't be edited by jianjian after you open/save it in
-  Jianying. To change something, rerun jianjian to make a fresh draft.
-- Export from inside Kdenlive (Render) or Jianying (导出) is manual; jianjian's own MP4 export is the automated path.
+- Never modify or delete the source video, an earlier MP4 or an existing Kdenlive project. jianjian
+  only adds new ones (`_2`, `_3` on a name clash) and writes into the output folder.
+- Export from inside Kdenlive (Render) is manual; jianjian's own MP4 export is the automated path.

@@ -16,7 +16,7 @@ the page as `window.jianjian` before its scripts run:
 
 so the GSAP timeline places each step on the word it belongs to. Each animation is rendered once
 (cached) to a transparent ProRes 4444 MOV the size of the video, which goes on its own track above
-the recording in the Jianying draft and is overlaid in the MP4. The talk plays on underneath.
+the recording in the Kdenlive project and is overlaid in the MP4. The talk plays on underneath.
 """
 from __future__ import annotations
 
@@ -124,7 +124,7 @@ def find_npx() -> Optional[str]:
 
 def render_animation(anim: dict, out: str, work: str, width: int, height: int, fps: int, npx: str) -> str:
     """Render one animation to <out>/animations/<id>_<hash>.mov (reused when nothing changed). The
-    draft uses that file, so it lives next to the outputs; the page as rendered goes in work/animations."""
+    project uses that file, so it lives next to the outputs; the page as rendered goes in work/animations."""
     timing = {"duration": round((anim["f1"] - anim["f0"]) / fps, 3), "width": width, "height": height,
               "fps": fps, "beats": anim["beats"], "words": anim["words"], "data": anim["data"]}
     with open(anim["html"], encoding="utf-8") as f:
@@ -137,8 +137,8 @@ def render_animation(anim: dict, out: str, work: str, width: int, height: int, f
                 st = os.stat(os.path.join(dp, x))
                 h.update(f"{os.path.relpath(os.path.join(dp, x), assets)}:{st.st_size}:{int(st.st_mtime)}".encode())
     key = h.hexdigest()
-    # the name carries the key: a changed page gets a new file, and a draft made earlier keeps the
-    # clip it was made with (overwriting it would change that draft behind Jianying's back)
+    # the name carries the key: a changed page gets a new file, and a project made earlier keeps the
+    # clip it was made with (overwriting it would change that project behind the editor's back)
     name = f"{anim['id']}_{key[:10]}"
     proj, mov = os.path.join(work, "animations", name), os.path.join(out, "animations", name + ".mov")
     side = mov + ".json"

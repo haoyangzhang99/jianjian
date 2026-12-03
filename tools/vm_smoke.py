@@ -1,5 +1,5 @@
 """Smoke test WITHOUT ML models: uses ffmpeg silencedetect as a stand-in for VAD and placeholder
-subtitle text, then runs the real draft/render/validation stages. Used to test the Jianying and
+subtitle text, then runs the real project/render/validation stages. Used to test the Kdenlive and
 FFmpeg parts on machines where Whisper isn't installed.
 
     python3 tools/vm_smoke.py VIDEO --out DIR [jianjian edit options...]
@@ -66,8 +66,8 @@ def main():
                "duration": len(load_audio(video)) / SR, "segments": [], "words": words,
                "gaps": {"found": [], "words_added": 0, "left": []}, "model_arg": "large-v3-turbo", "lang_arg": "auto"},
               open(os.path.join(work, "transcript.raw.json"), "w"), ensure_ascii=False)
-    # pass 1: build cues; pass 2: add placeholder English and produce draft/render
-    jianjian_main(["edit", video, "--preset", "podcast", "--translator", "none", "--no-draft", "--no-render"] + rest)
+    # pass 1: build cues; pass 2: add placeholder English and render (add --project kdenlive for a project)
+    jianjian_main(["edit", video, "--preset", "podcast", "--translator", "none", "--no-render"] + rest)
     cues = json.load(open(os.path.join(out, "cues.json")))
     tr = {str(c["id"]): f"Test subtitle {c['id']} — English line" for c in cues}
     json.dump(tr, open(os.path.join(work, "placeholder_translations.json"), "w"))
