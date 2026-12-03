@@ -45,7 +45,9 @@ def silence_vad(path, duration, noise="-35dB", d=0.25):
 
 
 def main():
+    from jianjian.asr import SR, load_audio
     from jianjian.cli import main as jianjian_main
+    from jianjian.job import fingerprint
     from jianjian.media import probe
     video = os.path.abspath(sys.argv[1])
     rest = sys.argv[2:]
@@ -54,13 +56,16 @@ def main():
     os.makedirs(work, exist_ok=True)
     info = probe(video)
     speech = silence_vad(video, info.duration)
-    json.dump(speech, open(os.path.join(work, "vad.json"), "w"))
+    # the cache format of jianjian/cli.py: tied to this source file, so edit reuses it
+    source = fingerprint(video)
+    json.dump({"source": source, "threshold": 0.5, "regions": speech}, open(os.path.join(work, "vad.json"), "w"))
     words = []
     for i, (a, b) in enumerate(speech):
         words.append({"s": round(a, 3), "e": round(min(b, a + 4.0), 3), "w": f"测试字幕第{i + 1}段", "p": 1.0})
-    json.dump({"language": "zh", "model": "silencedetect-placeholder", "duration": info.duration, "segments": [],
-               "words": words, "model_arg": "large-v3-turbo", "lang_arg": "auto"},
-              open(os.path.join(work, "transcript.json"), "w"), ensure_ascii=False)
+    json.dump({"language": "zh", "model": "silencedetect-placeholder", "prompt": "zh", "source": source,
+               "duration": len(load_audio(video)) / SR, "segments": [], "words": words,
+               "gaps": {"found": [], "words_added": 0, "left": []}, "model_arg": "large-v3-turbo", "lang_arg": "auto"},
+              open(os.path.join(work, "transcript.raw.json"), "w"), ensure_ascii=False)
     # pass 1: build cues; pass 2: add placeholder English and produce draft/render
     jianjian_main(["edit", video, "--preset", "podcast", "--translator", "none", "--no-draft", "--no-render"] + rest)
     cues = json.load(open(os.path.join(out, "cues.json")))

@@ -83,6 +83,15 @@ were tried and failed.
   of speech with no word are transcribed again on their own. Speech is summed over the detector's
   regions, because it splits a sentence at every breath and no single region was 3 s long.
 
+- **The cache belongs to a source file, by size and modification date.** Not a content hash: hashing
+  a 10-GB recording takes longer than the VAD it protects. A copy gets a new date and is analysed
+  again, which costs minutes and is never wrong. Caches from before the check are kept when their
+  audio length matches the source's, so existing projects aren't transcribed again.
+- **Hand fixes are a patch, not edits to the transcript.** The raw recogniser output is the cache
+  (`work/*.raw.json`); `work/transcript.patch.json` is applied on every run and the result written
+  to `work/transcript.json`, which everything else reads. Words are found by start time and text,
+  not by index, so a patch survives a new transcription; fixes that find no word are reported.
+
 ## Scripted solo talks (`tools/`, skill §4b)
 
 - **The speaker chooses the takes, on paper.** Which of two readings is better can't be told from
@@ -254,6 +263,11 @@ were tried and failed.
 - **A rotated phone recording is reported at its displayed size.** ffmpeg's filters turn the frames
   upright, so everything downstream (subtitle layout, inserts, the size check) uses the displayed
   size, and a rotation tag left on an output is a check failure.
+
+- **An MP4 is never overwritten.** A second run writes `_edited_2.mp4`: the first may already be
+  reviewed or uploaded. `job.json` records the arguments (as typed, with the folder they were typed
+  in) and the input files' sizes and dates, so `jianjian rerun` repeats a run exactly. On the test
+  excerpt a rerun gave the same 926 decoded frames and the same audio as the first run.
 
 ## Validation
 

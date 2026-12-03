@@ -6,7 +6,9 @@ overwrite a project: the user may have edited it in Kdenlive.
 
 Timeline (MLT tracks, bottom to top): A1 = the sound of every kept range, V1 = its picture (each
 pair grouped, so they move together), V2 = the transparent explainer animations. Each kept range
-is one clip; with --speed the clips are timewarp producers with the pitch kept. The bilingual
+is one clip; with --speed the clips are timewarp producers that do NOT keep the pitch (MLT's pitch
+keeping delays the sound by ~110 ms; voices are ~0.8 semitone higher at 1.05x; the MP4 keeps the
+pitch). The bilingual
 subtitles (and cards, on a second subtitle layer) are the same .ass file the MP4 burns in.
 """
 from __future__ import annotations

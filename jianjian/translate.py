@@ -1,8 +1,9 @@
 """Local subtitle translation (zh <-> en) with an MLX language model on Apple Silicon.
 
-Lines are translated in small numbered batches with a little preceding context, which keeps
-terminology consistent. Any line the model drops or garbles is retried on its own; if that
-still fails, the cue keeps an empty translation and is listed in the report.
+Subtitle lines are joined into whole sentences and each sentence is translated in its own request,
+with the sentences around it as context (numbered batches let text slide into neighbouring lines);
+the translation is then split back over the sentence's lines. A sentence the model garbles is
+retried; if that still fails, its lines keep an empty translation and are listed in the report.
 """
 from __future__ import annotations
 

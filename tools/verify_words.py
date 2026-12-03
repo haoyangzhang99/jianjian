@@ -23,7 +23,7 @@ from jianjian.fillers import HESITATIONS, norm  # noqa: E402
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("edit_dir")
-    p.add_argument("--video", help="edited video to check (default: the *_edited.mp4 in EDIT_DIR)")
+    p.add_argument("--video", help="edited video to check (default: the MP4 of EDIT_DIR's last run, from report.json)")
     p.add_argument("--expect-all", action="store_true", help="expect every verbatim word except "
                    "hesitations (use for a pause-only baseline edit)")
     a = p.parse_args()
@@ -39,7 +39,9 @@ def main():
     exp = [(i, norm(w["w"])) for i, w in enumerate(vw)
            if i not in gone and norm(w["w"]) and norm(w["w"]) not in HESITATIONS]
 
-    video = a.video or glob.glob(os.path.join(d, "*_edited.mp4"))[0]
+    rp = os.path.join(d, "report.json")
+    last = json.load(open(rp, encoding="utf-8")).get("render", {}).get("file") if os.path.exists(rp) else None
+    video = a.video or last or sorted(glob.glob(os.path.join(d, "*_edited*.mp4")), key=os.path.getmtime)[-1]
     audio = asr.load_audio(video)
     out = asr.transcribe(audio, verbatim=True)["words"]
     got = [norm(w["w"]) for w in out if norm(w["w"])]
