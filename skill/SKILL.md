@@ -130,7 +130,10 @@ JIANJIAN edit "/path/to/episode.mp4" [flags]
 ```
 A 60-min episode takes roughly 15–20 min on Apple Silicon (measured: 15-min clip in 4.5 min).
 Stages are cached in `<out>/work/`: re-running with different pause/subtitle/card settings skips
-transcription. Use `--redo-asr` only if the transcript itself is bad.
+transcription; a different file under the same name is transcribed again. Use `--redo-asr` only
+if the transcript itself is bad: hand fixes in `work/transcript.patch.json` (README → Settings) are
+applied again afterwards. Each run writes a new MP4 (`_edited_2.mp4` …) and `job.json`; take the
+MP4 path from `report.md`, and use `jianjian rerun <out>` to repeat a run.
 
 ## 3. Check and report
 
@@ -232,9 +235,11 @@ Small jobs (two or three retakes, nothing re-recorded) can skip the assembly: ad
 `{"words": [i, j], "kind": "restart", "cut": true}` per deleted span to `<out>/fillers.json`
 (indices into `work/transcript_verbatim.json`), set the automatic candidates to `"cut": false`
 unless they asked for filler cuts, and rerun with `--fillers`. Check each cut the same way: a word's
-end time is often too early, so a syllable of the dropped take survives. Extend that word's `e` in
-both `work/transcript.json` and `work/transcript_verbatim.json` (save `*.orig.json` copies first,
-and never `--redo-asr` afterwards, or the patch is lost), then rerun.
+end time is often too early, so a syllable of the dropped take survives. Extend that word's `e`
+with an entry in `work/transcript.patch.json` (`{"at": <its start>, "word": "<it>", "set": {"e": …}}`,
+applied to both transcripts), then rerun. Don't edit the transcript files themselves: they are
+rewritten on every run. Use `set` rather than `insert`/`delete` on the verbatim transcript once
+fillers.json exists: those shift the word indices fillers.json refers to.
 
 ## 5. Review subtitles (recommended before publishing)
 

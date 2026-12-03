@@ -18,6 +18,8 @@ from typing import Optional
 from . import __version__
 from .cuts import (PRESET_ALIASES, PRESETS, CutSettings, TimeMap, apply_hooks, apply_inserts, keep_ranges_from_cuts,
                    plan, preset_table, stats)
+from .job import JOB_VERSION, apply_patch, edit_inputs, fingerprint, unique_path
+from .job import changed as file_changed
 from .media import HDR_TRANSFERS
 from .render import QUIET_LUFS
 from .subs import Cue, CueSettings, build_cues, remap, write_ass, write_srt
@@ -132,6 +134,10 @@ def cmd_edit(a) -> int:
     log(f"jianjian {__version__} — job for {src}")
     log(f"output folder: {out}")
     report = {"input": src, "output_dir": out, "version": __version__, "stages": {}}
+    job = {"job_version": JOB_VERSION, "jianjian": __version__, "cmd": "edit", "cwd": os.getcwd(),
+           "argv": getattr(a, "argv", None), "started": time.strftime("%Y-%m-%d %H:%M:%S"),
+           "inputs": [fingerprint(p) for p in edit_inputs(a) if os.path.isfile(p)]}
+    write_json(os.path.join(out, "job.json"), job)
 
     # 1. probe
     from .media import probe
@@ -150,50 +156,29 @@ def cmd_edit(a) -> int:
     # 2. audio + VAD + transcript (cached)
     from . import asr
     audio = asr.load_audio(src)
+    source = fingerprint(src)
     vad_path = os.path.join(work, "vad.json")
-    if os.path.exists(vad_path) and not a.redo_asr:
-        vad = [tuple(x) for x in read_json(vad_path)]
+    cached = read_json(vad_path) if os.path.exists(vad_path) and not a.redo_asr else None
+    if isinstance(cached, dict) and not file_changed(cached.get("source"), src) and cached.get("threshold") == a.vad_threshold:
+        vad = [tuple(x) for x in cached["regions"]]
         log(f"VAD: reusing {len(vad)} regions from cache")
-    else:
+    else:  # none yet, another source file, or a cache from before source checks (a bare list): cheap to redo
+        if isinstance(cached, dict) and file_changed(cached.get("source"), src):
+            log("source file changed since the cached analysis (size or date): analysing it again")
         vad = asr.run_vad(audio, threshold=a.vad_threshold)
-        write_json(vad_path, vad)
-    tr_path = os.path.join(work, "transcript.json")
-    tr = read_json(tr_path) if os.path.exists(tr_path) and not a.redo_asr else None
-    if tr and (tr.get("model_arg") != a.whisper_model or tr.get("lang_arg") != a.lang
-               or "prompt" not in tr or tr.get("hint")):
-        tr = None  # settings changed, or cached by a version without the per-window prompt
-    if tr:
-        log(f"transcript: reusing cache ({len(tr['words'])} words, language={tr['language']})")
-    else:
-        t0 = time.time()
-        tr = asr.transcribe(audio, model_name=a.whisper_model, language=None if a.lang == "auto" else a.lang)
-        tr["model_arg"], tr["lang_arg"] = a.whisper_model, a.lang
-        tr["seconds"] = round(time.time() - t0, 1)
-        write_json(tr_path, tr)
-    if "gaps" not in tr:  # fresh, or cached by a version without the check
-        _refill_gaps(asr, audio, vad, tr, a, "transcript")
-        write_json(tr_path, tr)
+        write_json(vad_path, {"source": source, "threshold": a.vad_threshold, "regions": vad})
+    patch_path = os.path.join(work, "transcript.patch.json")
+    patch = read_json(patch_path) if os.path.exists(patch_path) else []
+    tr = _transcript(asr, audio, vad, a, work, src, source, patch, verbatim=False)
     report["transcript"] = {"language": tr["language"], "model": tr["model"], "words": len(tr["words"]),
-                            "seconds": tr.get("seconds"), "gaps": tr["gaps"]}
+                            "seconds": tr.get("seconds"), "gaps": tr["gaps"], "patch": tr.get("patch")}
 
     # 3. filler words (optional): a second, verbatim transcript keeps "uh/um" with timestamps
     fill_spans, protect, cands, vw = [], list(tr["words"]), None, None
     if (a.cut_fillers or a.fillers) and not a.no_cut:
         from . import fillers as fl
-        vt_path = os.path.join(work, "transcript_verbatim.json")
-        vt = read_json(vt_path) if os.path.exists(vt_path) and not a.redo_asr else None
-        if vt and (vt.get("model_arg") != a.whisper_model or vt.get("lang_arg") != a.lang):
-            vt = None
-        if vt:
-            log(f"verbatim transcript: reusing cache ({len(vt['words'])} words)")
-        else:
-            vt = asr.transcribe(audio, model_name=a.whisper_model,
-                                language=None if a.lang == "auto" else a.lang, verbatim=True)
-            vt["model_arg"], vt["lang_arg"] = a.whisper_model, a.lang
-            write_json(vt_path, vt)
-        if "gaps" not in vt:
-            _refill_gaps(asr, audio, vad, vt, a, "verbatim transcript")
-            write_json(vt_path, vt)
+        vt = _transcript(asr, audio, vad, a, work, src, source, patch, verbatim=True)
+        report["transcript"]["verbatim_patch"] = vt.get("patch")
         vw = vt["words"]
         if a.fillers:
             cands = fl.load_review(read_json(a.fillers), vw)
@@ -489,7 +474,7 @@ def cmd_edit(a) -> int:
             log("WARNING: no ffmpeg found; skipping MP4 render (run setup.sh or install ffmpeg)")
         else:
             caps = ffmpeg_caps(ff)
-            mp4 = os.path.join(out, f"{stem}_edited.mp4")
+            mp4 = unique_path(os.path.join(out, f"{stem}_edited.mp4"))  # never overwrite an earlier MP4
             srts = [(os.path.join(out, f"{stem}.{t}.srt"), t) for t in order] if a.soft_subs else []
             want_burn = a.burn and bool(order)
             if want_burn and not caps["libass"]:
@@ -515,6 +500,9 @@ def cmd_edit(a) -> int:
                 f"sync probes: " + ", ".join(f"{p['offset_ms']:+.0f}ms" for p in vr["sync_probes"]))
 
     report["total_seconds"] = round(time.time() - t_start, 1)
+    job["outputs"] = {"mp4": report.get("render", {}).get("file"), "report": os.path.join(out, "report.md")}
+    write_json(os.path.join(out, "job.json"), job)
+    report["job"] = job
     write_json(os.path.join(out, "report.json"), report)
     _write_report_md(os.path.join(out, "report.md"), report)
     log(f"done in {fmt_dur(report['total_seconds'])}. Report: {os.path.join(out, 'report.md')}")
@@ -522,6 +510,47 @@ def cmd_edit(a) -> int:
         report.get("kdenlive", {}).get("check", {}).get("ok", True) and \
         report.get("render", {}).get("check", {}).get("ok", True)
     return 0 if ok else 2
+
+
+def _transcript(asr, audio, vad, a, work: str, src: str, source: dict, patch: list, verbatim: bool) -> dict:
+    """The clean or verbatim transcript: the raw speech-recognition result is cached in
+    work/<name>.raw.json for this source file and these settings; the hand fixes in
+    work/transcript.patch.json are applied on every run and the result is written to work/<name>.json,
+    which is what everything else (fillers.json word indices, tools/) refers to."""
+    name = "transcript_verbatim" if verbatim else "transcript"
+    label = "verbatim transcript" if verbatim else "transcript"
+    raw_path, path = os.path.join(work, name + ".raw.json"), os.path.join(work, name + ".json")
+    if not os.path.exists(raw_path) and os.path.exists(path):
+        raw_path = path  # made by a version without patches: the file itself is the cache (hand edits kept)
+    tr = read_json(raw_path) if os.path.exists(raw_path) and not a.redo_asr else None
+    if tr and (tr.get("model_arg") != a.whisper_model or tr.get("lang_arg") != a.lang
+               or (not verbatim and ("prompt" not in tr or tr.get("hint")))):
+        tr = None  # settings changed, or cached by a version without the per-window prompt
+    if tr and (file_changed(tr["source"], src) if tr.get("source")
+               else abs(float(tr.get("duration", -1)) - len(audio) / asr.SR) > 0.01):
+        log(f"{label}: the cache was made from a different file with this name; transcribing again")
+        tr = None
+    if tr:
+        log(f"{label}: reusing cache ({len(tr['words'])} words, language={tr['language']})")
+    else:
+        t0 = time.time()
+        tr = asr.transcribe(audio, model_name=a.whisper_model, language=None if a.lang == "auto" else a.lang,
+                            verbatim=verbatim)
+        tr["model_arg"], tr["lang_arg"] = a.whisper_model, a.lang
+        tr["seconds"] = round(time.time() - t0, 1)
+    if "gaps" not in tr:  # fresh, or cached by a version without the check
+        _refill_gaps(asr, audio, vad, tr, a, label)
+    tr["source"] = source
+    raw_path = os.path.join(work, name + ".raw.json")
+    write_json(raw_path, tr)
+    if patch:
+        words, n, missed = apply_patch(tr["words"], patch, "verbatim" if verbatim else "transcript")
+        tr = {**tr, "words": words, "patch": {"applied": n, "missed": missed}}
+        log(f"{label}: applied {n} hand fixes from transcript.patch.json"
+            + (f"; WARNING: {len(missed)} found no word to change: "
+               + ", ".join(f"{m.get('word', '')}@{m.get('at', '?')}" for m in missed) if missed else ""))
+    write_json(path, tr)
+    return tr
 
 
 def _refill_gaps(asr, audio, vad, tr: dict, a, label: str) -> None:
@@ -553,6 +582,18 @@ def _loudness_target(value: str, preset: Optional[str]) -> Optional[float]:
         return float(v)
     except ValueError:
         die(f"--loudness: expected a number in LUFS, 'off' or 'auto', got {value!r}")
+
+
+def _patch_lines(t: dict) -> list:
+    out = []
+    for label, p in (("transcript", t.get("patch")), ("verbatim transcript", t.get("verbatim_patch"))):
+        if p:
+            s = f"- Hand fixes (work/transcript.patch.json) applied to the {label}: {p['applied']}"
+            if p["missed"]:
+                s += f"; **{len(p['missed'])} found no word**: " + ", ".join(
+                    f"\"{m.get('word', '')}\" at {m.get('at', '?')}s" for m in p["missed"]) + " (fix their times)"
+            out.append(s)
+    return out
 
 
 def _gap_lines(g) -> list:
@@ -594,6 +635,7 @@ def _write_report_md(path: str, r: dict) -> None:
              f"- Transcript: language={r.get('transcript', {}).get('language')}, "
              f"model={r.get('transcript', {}).get('model')}, words={r.get('transcript', {}).get('words')}",
              *_gap_lines(r.get("transcript", {}).get("gaps")),
+             *_patch_lines(r.get("transcript", {})),
              f"- Subtitles: {r.get('subtitles', {}).get('lines')} lines "
              f"(zh {r.get('subtitles', {}).get('zh')}, en {r.get('subtitles', {}).get('en')})"]
     e = c.get("edges")
@@ -649,6 +691,35 @@ def _write_report_md(path: str, r: dict) -> None:
     lines += ["", f"Total time: {fmt_dur(r.get('total_seconds', 0))}", ""]
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
+
+
+def cmd_rerun(a) -> int:
+    """Repeat an edit from its job.json: same arguments, from the same folder. Cached analysis and
+    translations are reused when their inputs are unchanged, and the MP4 gets a new name."""
+    from .job import JOB_VERSION as current
+    path = os.path.abspath(os.path.expanduser(a.job))
+    if os.path.isdir(path):
+        path = os.path.join(path, "job.json")
+    if not os.path.isfile(path):
+        die(f"no job.json at {path} (it is written by jianjian edit from this version on)")
+    job = read_json(path)
+    if "job" in job and "argv" not in job:  # a report.json
+        job = job["job"]
+    if job.get("cmd") != "edit" or not job.get("argv"):
+        die(f"{path}: not an edit job, or it has no recorded arguments")
+    if job.get("job_version", 0) > current:
+        die(f"{path} was written by a newer jianjian ({job.get('jianjian')}); update jianjian first")
+    for fp in job.get("inputs", []):
+        if not os.path.isfile(fp["path"]):
+            die(f"input missing: {fp['path']}")
+        if file_changed(fp, fp["path"]):
+            log(f"NOTE: {fp['path']} changed since that run; the result will differ")
+    if job.get("jianjian") != __version__:
+        log(f"NOTE: that run used jianjian {job.get('jianjian')}, this is {__version__}")
+    if os.path.isdir(job.get("cwd", "")):
+        os.chdir(job["cwd"])
+    log(f"rerun: jianjian {' '.join(job['argv'])}")
+    return main(job["argv"])
 
 
 def cmd_clips(a) -> int:
@@ -804,7 +875,12 @@ def main(argv=None) -> int:
     d.add_argument("--drafts-root", default="")
     d.set_defaults(func=cmd_doctor)
 
+    rr = sub.add_parser("rerun", help="run an edit again with the arguments it used (from its job.json)")
+    rr.add_argument("job", help="the edit's output folder, or its job.json")
+    rr.set_defaults(func=cmd_rerun)
+
     a = p.parse_args(argv)
+    a.argv = list(sys.argv[1:] if argv is None else argv)
     return a.func(a)
 
 

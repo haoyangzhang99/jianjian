@@ -84,7 +84,8 @@ Output goes to `<video folder>/<name>_edit/`:
 | File | What |
 |---|---|
 | `report.md` / `report.json` | What was done, plus the validation and sync checks |
-| `<name>_edited.mp4` | Finished video with burned-in subtitles |
+| `<name>_edited.mp4` | Finished video with burned-in subtitles. An earlier MP4 is never overwritten: the next run writes `_edited_2.mp4`, then `_3` … (`report.md` names the one it made) |
+| `job.json` | The run's arguments and input files; `jianjian rerun <folder>` repeats it |
 | `<name>.zh.srt`, `.en.srt`, `.bilingual.srt`, `.bilingual.ass` | Subtitles on the edited timeline |
 | `<name>.original-timeline.srt` | Subtitles on the original, uncut timeline |
 | `cues.json` | Every subtitle line with its translation; edit it and rerun with `--cues` |
@@ -144,7 +145,28 @@ ideal for YouTube, auto-editor keeps 0.2 s each side, and Chinese 口播 guidanc
 | `--fps 30` | 30 | Timeline frame rate; every cut is snapped to this frame grid |
 
 Re-runs are fast: the VAD and transcripts are cached in `work/`, so changing pause settings,
-subtitles, fillers or cards doesn't re-transcribe. Use `--redo-asr` to force a fresh transcript.
+subtitles, fillers or cards doesn't re-transcribe. The cache records the source file's size and
+date: a different file saved under the same name is analysed again. Use `--redo-asr` to force a
+fresh transcript.
+
+To fix a word the transcript got wrong (a word's end too early, a word it missed), don't edit
+`work/transcript.json`: write the fix to `work/transcript.patch.json`. It is applied after every
+transcription, `--redo-asr` included, and `report.md` lists any fix that no longer finds its word:
+
+```json
+[
+  {"at": 83.42, "word": "Gallery", "set": {"e": 84.1}},
+  {"at": 90.0, "word": "um", "delete": true, "which": "transcript"},
+  {"insert": {"w": "so", "s": 91.2, "e": 91.5}, "which": "verbatim"}
+]
+```
+
+A word is found by its start time (within 0.3 s of `at`) and its text; `which` is `transcript`,
+`verbatim` or `both` (default). The speech recogniser's own output stays in `work/*.raw.json`.
+
+`jianjian rerun <output folder>` runs an edit again with the arguments recorded in its `job.json`,
+from the same folder; it says if an input file changed since. With unchanged inputs the new MP4
+has the same frames and sound as the first.
 
 ## Review before publishing
 
@@ -347,6 +369,13 @@ choice. **Add new pitfalls here as you find them.**
   regions, since it splits a sentence at every breath), warns, and transcribes each on its own. On a
   real 40-s excerpt it found and refilled both a simulated 11-s drop and a 4-s drop the whole-file
   pass had made at the start.
+- **A new recording under an old name got the old transcript.** The cache in `work/` was trusted by
+  file name only, so re-exporting a recording (or saving another take as `talk.mov`) into the same
+  output folder kept the old words and cut the new video by them. The cache now records the source
+  file's size and date and is redone when they differ.
+- **`--redo-asr` threw away hand fixes.** Word-end fixes were made by editing
+  `work/transcript.json`, and a fresh transcription overwrote them. Write them to
+  `work/transcript.patch.json` instead; it is applied after every transcription.
 
 **Cutting**
 
@@ -636,6 +665,22 @@ choice. **Add new pitfalls here as you find them.**
   `-i` resets timestamps, so the subtitles don't show: add `-copyts`. `trim` followed by `tpad`
   doesn't make a video longer; limit the input with `-t` instead. `-shortest` together with `apad`
   cuts at the wrong place.
+- **A second run overwrote the MP4 someone had already reviewed.** Every run wrote
+  `<name>_edited.mp4`. Now an existing MP4 is kept and the new one is `_edited_2.mp4`, `_3` …;
+  `report.md` and `job.json` name the file each run made.
+
+**Code**
+
+- **An imported function shadowed by a local variable fails only on some runs.** `cmd_edit`
+  imported `changed` and later assigned `changed, flag = …`; Python then treats `changed` as local
+  in the whole function, so the first call raised `UnboundLocalError` — but only on the second run,
+  when a cache existed and the condition stopped short-circuiting. Import such helpers under a
+  distinct name (`file_changed`) in long functions.
+- **A seeded cache was silently ignored.** `tools/vm_smoke.py` writes a placeholder transcript so
+  the render can be tested without models; once the cache format gained fields (`prompt`, then the
+  source check), its files no longer matched and edit transcribed for real instead. Seed the
+  current format (`vad.json` with `source`, `transcript.raw.json`) and check the log says "reusing
+  cache".
 
 **Models**
 
