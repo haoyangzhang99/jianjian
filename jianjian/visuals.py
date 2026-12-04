@@ -6,10 +6,15 @@ rest. Scenes are short HTML pieces whose times are *anchors*: words as spoken, f
 transcript and mapped through the cut and the speed onto the finished video, so a re-cut moves
 them with the words.
 
-    jianjian visuals new <edit folder> [--dir DIR] [--template plain] [--subs zh|en|bi|none]
+    jianjian visuals new <edit folder> [--dir DIR] [--template plain] [--versions en,zh | --subs zh|en|bi|none]
     (write scenes/*.html in DIR, and optionally chapters.tsv)
-    jianjian visuals build DIR [--until 30] [--no-assets]
-    jianjian visuals render DIR [--until 30]
+    jianjian visuals build DIR [--until 30] [--no-assets] [--version en]
+    jianjian visuals render DIR [--until 30] [--version en]
+
+Versions: with --versions en,zh one project gives one video per language, the subtitles and the
+text on the page both in that language, on the same timing. Text on the page is written once for
+all versions: <t en="Three habits" zh="三个习惯"></t>, or any element with lang="en" / lang="zh"
+(shown only in that version).
 
 A scene:  <scene id="steps" from="three things" [to="that's all"] spk="small|big|full"> html </scene>
 Anchors (from, to, data-at, data-out, data-lit, data-fill, data-draw, data-pop, data-grow,
@@ -153,7 +158,31 @@ def read_scenes(folder: str) -> str:
     return re.sub(r"<!--.*?-->", "", text, flags=re.S)
 
 
-def build_page(project: str, until: Optional[float] = None) -> dict:
+def versions(cfg: dict) -> List[Optional[str]]:
+    """The languages a project renders, or [None] for a project with one subtitle setting."""
+    return list(cfg.get("versions") or []) or [None]
+
+
+def hf_dir(project: str, version: Optional[str]) -> str:
+    return os.path.join(project, f"hf_{version}" if version else "hf")
+
+
+def localize(body: str, lang: Optional[str], where: str) -> str:
+    """<t en=".." zh=".."></t> -> the text in this version's language (the first one given when the
+    project has no versions)."""
+    def one(m):
+        at = dict(re.findall(r'([\w-]+)="([^"]*)"', m.group(1)))
+        if not at:
+            raise VisualsError(f"{where}: <t> needs the text per language, e.g. <t en=\"Hi\" zh=\"你好\"></t>")
+        if lang is None:
+            return next(iter(at.values()))
+        if lang not in at:
+            raise VisualsError(f"{where}: <t {m.group(1)}> has no {lang} text")
+        return at[lang]
+    return re.sub(r"<t\s+([^>]*?)\s*/?>(?:\s*</t>)?", one, body)
+
+
+def build_page(project: str, until: Optional[float] = None, version: Optional[str] = None) -> dict:
     cfg = read_json(os.path.join(project, "visuals.json"))
     ed = load_edit(cfg["edit"])
     tdir = template_dir(cfg.get("template", "plain"))
@@ -167,12 +196,16 @@ def build_page(project: str, until: Optional[float] = None) -> dict:
     A = Anchors(words)
 
     # subtitles: the edit's own, already on the final timeline (they follow any --cues fixes)
-    subs = cfg.get("subtitles", "zh")
+    subs = version or cfg.get("subtitles", "zh")
+    text_lang = version or (subs if subs in ("zh", "en") else None)
     sub_html = []
     if subs != "none":
         which = {"zh": "zh", "en": "en", "bi": "bilingual"}[subs]
         srt = os.path.join(cfg["edit"], f"{ed['stem']}.{which}.srt")
-        for i, c in enumerate(x for x in parse_srt(srt) if x["s"] < dur - 0.3):
+        cues = parse_srt(srt) if os.path.isfile(srt) else []
+        if not cues and words:
+            raise VisualsError(f"no {which} subtitles in {srt}: make the edit with --subs bi (both languages)")
+        for i, c in enumerate(x for x in cues if x["s"] < dur - 0.3):
             spans = "".join(f'<span class="l{k}">{html.escape(t)}</span>' for k, t in enumerate(c["lines"]))
             sub_html.append(f'<div id="sub-{i:03d}" class="clip sub" data-start="{fr(c["s"])}" '
                             f'data-duration="{fr(min(c["e"], dur) - c["s"])}" data-track-index="9"><div>{spans}</div></div>')
@@ -184,6 +217,7 @@ def build_page(project: str, until: Optional[float] = None) -> dict:
         for line in open(cpath, encoding="utf-8"):
             if line.strip() and not line.startswith("#"):
                 name, a = (line.rstrip("\n").split("\t") + [""])[:2]
+                name = localize(name, text_lang, "chapters.tsv")
                 t = 0.0 if not chapters else A.resolve(a, chapters[-1]["t"] + 1, what="(chapters.tsv)")
                 chapters.append({"name": name, "t": round(t, 3)})
     ticks = "".join(f'<i style="left:{c["t"] / total * 100:.3f}%"></i>' for c in chapters[1:])
@@ -191,6 +225,7 @@ def build_page(project: str, until: Optional[float] = None) -> dict:
     # scenes
     src = read_scenes(os.path.join(project, "scenes"))
     hooks = "\n".join(re.findall(r'<script type="scene">(.*?)</script>', src, re.S))
+    src = re.sub(r'<script type="scene">.*?</script>', "", src, flags=re.S)
     raw = []
     for m in re.finditer(r"<scene\s+([^>]*)>(.*?)</scene>", src, re.S):
         at = dict(re.findall(r'([\w-]+)="([^"]*)"', m.group(1)))
@@ -217,6 +252,7 @@ def build_page(project: str, until: Optional[float] = None) -> dict:
                                 f"{s:.1f}-{e:.1f}s")
             return f'data-{m.group(1)}="{fr(t)}"'
         body = re.sub(r'data-(' + "|".join(ANCHOR_ATTRS) + r')="([^"]*)"', res, body)
+        body = localize(body, text_lang, f"scene {at['id']}")
         spk = at.get("spk", "small")
         if spk not in ("full", "big", "small"):
             raise VisualsError(f"scene {at['id']}: spk must be full, big or small")
@@ -225,7 +261,7 @@ def build_page(project: str, until: Optional[float] = None) -> dict:
                           f'data-duration="{fr(e - s + 0.25)}" data-track-index="3">{body}</div>')
 
     data = {"dur": dur, "total": round(total, 3), "w": W, "h": H, "fps": fps, "scenes": scenes,
-            "chapters": chapters, "focus": cfg.get("focus") or FOCUS[orient]}
+            "chapters": chapters, "focus": cfg.get("focus") or FOCUS[orient], "text": text_lang}
     page = open(os.path.join(tdir, "template.html"), encoding="utf-8").read()
     rep = {"__W__": W, "__H__": H, "__FPS__": fps, "__DUR__": dur, "__ORIENT__": orient, "__LANG__": subs,
            "__RUNTIME__": open(os.path.join(TEMPLATES, "runtime.js"), encoding="utf-8").read(),
@@ -237,22 +273,23 @@ def build_page(project: str, until: Optional[float] = None) -> dict:
     left = sorted(set(re.findall(r"__[A-Z0-9]+__", page)))
     if left:
         raise VisualsError(f"unfilled placeholders in the template: {left}")
-    hf = os.path.join(project, "hf")
+    hf = hf_dir(project, version)
     os.makedirs(os.path.join(hf, "assets"), exist_ok=True)
     with open(os.path.join(hf, "index.html"), "w", encoding="utf-8") as f:
         f.write(page)
     if os.path.isdir(os.path.join(tdir, "assets")):
         shutil.copytree(os.path.join(tdir, "assets"), os.path.join(hf, "assets"), dirs_exist_ok=True)
     write_json(os.path.join(hf, "timing.json"), {**data, "words": len(words)})
-    return {"page": os.path.join(hf, "index.html"), "dur": dur, "size": (W, H), "total": total, "scenes": scenes,
+    return {"page": os.path.join(hf, "index.html"), "hf": hf, "version": version, "dur": dur, "size": (W, H), "total": total, "scenes": scenes,
             "subtitles": len(sub_html), "chapters": len(chapters), "warnings": warnings, "edit": ed}
 
 
-def cut_assets(project: str, ed: dict, dur: float, size) -> None:
-    """The speaker picture at the page's size (no sound) and the sound, held past the last word."""
+def cut_assets(hfs: List[str], ed: dict, dur: float, size) -> None:
+    """The speaker picture at the page's size (no sound) and the sound, held past the last word: made
+    in the first page folder, linked into the others (every version plays the same picture)."""
     if not ed["mp4"] or not os.path.isfile(ed["mp4"]):
         raise VisualsError("the edit has no MP4: run jianjian edit with --no-burn first")
-    a = os.path.join(project, "hf", "assets")
+    a = os.path.join(hfs[0], "assets")
     ff = find_ffmpeg()
     d = f"{dur + 0.2:.3f}"
     subprocess.run([ff, "-hide_banner", "-loglevel", "error", "-y", "-i", ed["mp4"], "-vf",
@@ -261,14 +298,25 @@ def cut_assets(project: str, ed: dict, dur: float, size) -> None:
                     "-crf", "16", "-g", str(ed["fps"]), "-pix_fmt", "yuv420p", os.path.join(a, "cut.mp4")], check=True)
     subprocess.run([ff, "-hide_banner", "-loglevel", "error", "-y", "-i", ed["mp4"], "-af", f"apad=pad_dur={HOLD + 1}",
                     "-t", d, "-vn", "-c:a", "pcm_s16le", os.path.join(a, "cut.wav")], check=True)
+    for other in hfs[1:]:
+        for name in ("cut.mp4", "cut.wav"):
+            dst = os.path.join(other, "assets", name)
+            if os.path.exists(dst):
+                os.remove(dst)
+            try:
+                os.link(os.path.join(a, name), dst)
+            except OSError:
+                shutil.copyfile(os.path.join(a, name), dst)
 
 
-def new_project(edit: str, project: str, template: str, subs: str) -> Dict[str, str]:
+def new_project(edit: str, project: str, template: str, subs: str, langs: Optional[List[str]] = None) -> Dict[str, str]:
     edit = os.path.abspath(edit)
     if not os.path.isfile(os.path.join(edit, "report.json")):
         raise VisualsError(f"{edit} isn't a jianjian edit folder (no report.json)")
     ed = load_edit(edit)
-    if ed["burned"] and subs != "none":
+    if langs and any(x not in ("en", "zh") for x in langs):
+        raise VisualsError("versions are en and/or zh")
+    if ed["burned"] and (subs != "none" or langs):
         raise VisualsError("the edit's MP4 has subtitles burned in, and the page draws its own: rerun the edit with "
                            "--no-burn (jianjian rerun keeps the rest), or use --subs none")
     tdir = template_dir(template)
@@ -276,7 +324,8 @@ def new_project(edit: str, project: str, template: str, subs: str) -> Dict[str, 
         raise VisualsError(f"{project} already has visuals.json")
     os.makedirs(os.path.join(project, "scenes"), exist_ok=True)
     write_json(os.path.join(project, "visuals.json"), {"edit": edit, "template": tdir if template not in os.listdir(TEMPLATES) else template,
-                                                       "subtitles": subs, "focus": None, "layout": None})
+                                                       "subtitles": subs, "versions": langs or None,
+                                                       "focus": None, "layout": None})
     ex = os.path.join(tdir, "examples.html")
     if os.path.isfile(ex):
         shutil.copyfile(ex, os.path.join(project, "scenes", "00_examples.html"))
@@ -285,14 +334,14 @@ def new_project(edit: str, project: str, template: str, subs: str) -> Dict[str, 
     return {"project": project, "orientation": "portrait" if ed["h"] > ed["w"] else "landscape"}
 
 
-def render(project: str, out: str, fps: int) -> str:
+def render(hf: str, out: str, fps: int) -> str:
     from .animations import HYPERFRAMES, find_npx
     npx = find_npx()
     if not npx:
         raise VisualsError("HyperFrames needs Node.js (npx): install Node, then run this again")
     env = dict(os.environ, HYPERFRAMES_NO_TELEMETRY="1", DO_NOT_TRACK="1")
     log(f"rendering with {HYPERFRAMES} ...")
-    proc = subprocess.run([npx, "--yes", HYPERFRAMES, "render", os.path.join(project, "hf"), "--fps", str(fps),
+    proc = subprocess.run([npx, "--yes", HYPERFRAMES, "render", hf, "--fps", str(fps),
                            "--quality", "delivery", "-o", out, "--strict"], capture_output=True, text=True, env=env)
     if proc.returncode != 0 or not os.path.exists(out):
         lines = re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", (proc.stdout or "") + (proc.stderr or "")).splitlines()

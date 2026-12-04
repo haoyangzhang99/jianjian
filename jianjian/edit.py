@@ -149,6 +149,7 @@ class EditJob:
         self.tl_cues: List[Cue] = []
         self.tracks: tuple = ()
         self.order: tuple = ()
+        self.zh_cues: list = []
         self.ass_path = ""
         self.cards: list = []
         self.anims: list = []       # (rendered clip, MediaInfo, first frame, end frame) on the final timeline
@@ -494,7 +495,11 @@ class EditJob:
                         c.tl_start = max(c.tl_start, b0 + 0.04)
                 tl_cues = [c for c in tl_cues if c.tl_end - c.tl_start >= 0.1]
         stem = self.stem
-        write_srt(self.path(f"{stem}.zh.srt"), tl_cues, "zh")
+        # Chinese-only subtitles of a talk in another language follow the translation's own sentences
+        from .subs import reflow_translation, sub_style_max_chars
+        width = a.max_chars or sub_style_max_chars(a.sub_style, self.info.height > self.info.width)
+        self.zh_cues = reflow_translation(tl_cues, width) if any(c.lang != "zh" for c in tl_cues) else tl_cues
+        write_srt(self.path(f"{stem}.zh.srt"), self.zh_cues, "zh")
         write_srt(self.path(f"{stem}.en.srt"), tl_cues, "en")
         first = ("en", "zh") if a.sub_order == "en" else ("zh", "en")
         write_srt(self.path(f"{stem}.bilingual.srt"), tl_cues, "bi", order=first)
@@ -558,7 +563,7 @@ class EditJob:
                 f"{fmt_dur(f0 / a.fps)}-{fmt_dur(f1 / a.fps)}" for _m, _i, f0, f1 in self.anims))
             self.report["animations"] = [{"file": m, "start": round(f0 / a.fps, 3), "end": round(f1 / a.fps, 3)}
                                          for m, _i, f0, f1 in self.anims]
-        write_ass(self.ass_path, self.tl_cues, info.width, info.height, a.font or default_font(), order=self.order,
+        write_ass(self.ass_path, self.zh_cues if self.order == ("zh",) else self.tl_cues, info.width, info.height, a.font or default_font(), order=self.order,
                   cards=self.cards, style=a.sub_style)
         self.report["subtitles"] = {"lines": len(self.tl_cues), "zh": sum(1 for c in self.tl_cues if c.zh),
                                     "en": sum(1 for c in self.tl_cues if c.en),

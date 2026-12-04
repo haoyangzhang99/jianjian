@@ -115,3 +115,18 @@ def test_intake_finds_the_script_and_planning_answers(tmp_path, capsys):
     assert d["known"]["platforms"] == "short" and d["known"]["script"] == str(tmp_path / "script_v1.md")
     assert [q["id"] for q in d["questions"]] == ["type", "clean"]
     assert next(q for q in d["questions"] if q["id"] == "clean")["recommended"] == "script"
+
+
+def test_two_language_versions_make_a_clean_bilingual_edit_and_two_visuals_videos(tmp_path):
+    assert bf.normalize_answers({"subtitles": "en,zh"}, "vertical")["subtitles"] == "two"
+    b = bf.make_brief([str(tmp_path / "v.mov")], {"type": "talk-visuals", "platforms": "short", "clean": "fillers",
+                                                  "subtitles": "two"}, facts(language="en"), str(tmp_path))
+    assert b["settings"]["subs"] == "bi" and b["settings"]["burn"] is False
+    assert "中文字幕版两个视频" in b["sheet"]["zh"]
+    cmds = b["commands"]
+    assert any(c.startswith("jianjian visuals new ") and c.endswith("v_edit --versions en,zh") for c in cmds)
+    assert cmds[-1].startswith("jianjian visuals render ") and cmds[-1].endswith("v_edit_visuals")
+    a = SimpleNamespace(preset=None, no_cut=False, max_pause=None, keep_pause=None, speed=1.0, subs="bi",
+                        cut_fillers=False, lang="auto", loudness="auto", burn=True)
+    bf.apply_to_args(b, a)
+    assert a.burn is False and a.subs == "bi"

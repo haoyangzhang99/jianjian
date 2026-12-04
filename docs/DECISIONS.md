@@ -251,6 +251,11 @@ were tried and failed.
 - **The page is 1920×1080 or 1080×1920 whatever the source**, so a template's sizes in pixels hold
   for a 4K phone recording too; the speaker video is scaled to the page when it is cut.
 
+- **Language versions are renders of one project**, not separate projects: the scenes, their
+  timing and the speaker are shared, and each text is written once with both languages
+  (`<t en zh>`). A version shows its own subtitles and its own text, so an English video never
+  shows Chinese on the page and the other way round.
+
 ## Clips and highlights (`jianjian clips`)
 
 - **Picking is judgement, cutting is a tool.** Clipping services score moments with opaque models;
@@ -284,6 +289,12 @@ were tried and failed.
   on busy pictures, and the big short-video look. Each sets the sizes for horizontal and vertical
   video and how many Chinese characters a line holds there, so a vertical line never wraps into
   three; anything finer is the Kdenlive project or the user's own template.
+- **Chinese-only subtitles of a talk in another language follow the translation's sentences.** A
+  translation is made per sentence and then split over the spoken lines in proportion to their
+  length, which suits bilingual subtitles (each Chinese line under its English one) but cut Chinese
+  mid-phrase ("我打电话给特拉维斯 / 县的书记员"). `<name>.zh.srt` (and burned Chinese-only
+  subtitles) now take each sentence whole, break it at its own punctuation and words, and share
+  the sentence's time span between the lines.
 - **A line that grows too long ends between words**: after punctuation or at the longest pause,
   never inside a jieba word, and not on a word that leans on the next (是, 的, 就 …). Whisper gives
   Chinese one character at a time, often with no pause between, so a plain length limit split 经|济.

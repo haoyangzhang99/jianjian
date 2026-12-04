@@ -22,3 +22,9 @@ timed to the final cut, and every recut means re-timing them.
    [../reference/subtitles-review.md](../reference/subtitles-review.md)) and the result with the
    "Listen to these first" list (checkpoint `final`, [../SKILL.md](../SKILL.md) §3). With the small
    window, cut a short video with `--speed 1.2` in step 1, so the page is built on its final timing.
+
+**Two language versions** (brief answer `subtitles: two`): the edit makes both subtitle tracks and
+a clean MP4; `jianjian visuals new <edit> --versions en,zh` then renders one video per language,
+the text on the page in the same language as the subtitles
+([../reference/small-window.md](../reference/small-window.md), step 3). Checkpoints `sample` and
+`final` cover both videos.

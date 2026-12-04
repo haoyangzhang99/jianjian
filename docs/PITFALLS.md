@@ -166,6 +166,12 @@ belong to.
 
 ## Subtitles and translation
 
+- **Chinese subtitles of an English talk broke where the English lines broke.** The translation
+  of a sentence was split over its English lines by length, so a Chinese line started with 的 or
+  ended inside a name ("不会因为德克萨斯州 / 的规定", "特拉维斯 / 县"). For Chinese-only subtitles each
+  sentence is now reflowed from the whole translation (kept on the cue as `sentence`); the split
+  for bilingual lines avoids 的/是 too. A rerun reuses cached translations, which have no
+  `sentence` yet: add `--retranslate` once.
 - **Shorter lines split words in half.** Making vertical lines fit (12–16 characters instead of 20)
   turned "经历了经济" into "…之后,经 / 历了…": the line ended wherever the limit fell, and Whisper's
   Chinese words are single characters with no pause between them. A too-long line now ends at the
