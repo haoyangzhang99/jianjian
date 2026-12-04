@@ -6,10 +6,8 @@
 import argparse
 import json
 import os
-import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from jianjian.talk import assemble, encode, unrotate  # noqa: E402,F401  (encode/unrotate: older imports)
+from jianjian.talk import assemble, encode, unrotate  # noqa: F401  (encode/unrotate: older imports)
 
 
 def main():

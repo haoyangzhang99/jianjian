@@ -418,6 +418,13 @@ belong to.
   merging the lower one (or merge without deleting the branch), else open a new PR from the same
   branch.
 
+- **An environment made by uv has no pip.** `python -m pip install -e .` failed in `.venv` ("No
+  module named pip"); `setup.sh` already uses `uv pip install --python .venv/bin/python` when uv is
+  there. Install the same way by hand.
+- **Old setups lacked the installed command.** Once the launcher ran `.venv/bin/jianjian` instead of
+  setting `PYTHONPATH`, a `.venv` made before had no such command. The launcher now says to run
+  `setup.sh` again instead of failing with a Python error.
+
 ## Before the edit (intake and brief)
 
 - **A planning tool's platform list said "long-form" for a vertical Short.** Its list for a phone

@@ -12,7 +12,6 @@ import sys
 import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.dirname(HERE))
 
 try:
     import faster_whisper  # noqa: F401
