@@ -88,6 +88,7 @@ class Cue:
     translation: str = ""
     tl_start: Optional[float] = None  # edited timeline seconds
     tl_end: Optional[float] = None
+    sentence: str = ""                # the whole sentence's translation, when it was split over several cues
 
     @property
     def zh(self) -> str:
@@ -256,6 +257,96 @@ def remap(cues: Sequence[Cue], tmap: TimeMap, min_dur: float = 0.3) -> List[Cue]
             c.tl_end = min(c.tl_start + min_dur, nxt - 0.02)
         if c.tl_end > nxt - 0.02:
             c.tl_end = max(nxt - 0.02, c.tl_start + 0.1)
+    return out
+
+
+def _zh_lines(text: str, max_units: float) -> List[str]:
+    """A Chinese sentence in lines of at most max_units: clauses (split at punctuation) joined while
+    they fit; a clause too long for one line split into equal parts between jieba words, not before
+    的/了 or after 是/的/就 (the same rules as build_cues)."""
+    import math
+    from .translate import _tokens
+    clauses, cur = [], ""
+    for t in _tokens(text, "zh"):
+        cur += t
+        if t.strip()[-1:] in "，。！？、；：,;:!?":
+            clauses.append(cur)
+            cur = ""
+    if cur.strip():
+        clauses.append(cur)
+    lines: List[str] = []
+    for cl in clauses:
+        if lines and visual_units(lines[-1] + cl) <= max_units and lines[-1].strip()[-1:] not in "。！？!?":
+            lines[-1] += cl
+            continue
+        u = visual_units(cl)
+        if u <= max_units:
+            lines.append(cl)
+            continue
+        toks = [t for t in _tokens(cl, "zh") if t]
+        pos = [0.0]
+        for t in toks:
+            pos.append(pos[-1] + visual_units(t))
+        k, start = math.ceil(u / max_units), 0
+        for j in range(1, k):
+            target = u * j / k
+
+            def cost(i):
+                a_, b_ = toks[i - 1].strip(), toks[i].strip()
+                lean = (a_[-1:] in LEANS_ON_NEXT) + (b_[:1] in LEANS_ON_PREV)
+                return abs(pos[i] - target) + 4.0 * lean + (100 if pos[i] - pos[start] > max_units else 0)
+            i = min(range(start + 1, len(toks)), key=cost, default=None)
+            if i is None:
+                break
+            lines.append("".join(toks[start:i]))
+            start = i
+        lines.append("".join(toks[start:]))
+    out = [x.strip().rstrip("，、；：,;:") for x in lines]
+    return [x for x in out if x]
+
+
+def reflow_translation(cues: Sequence[Cue], max_units: float) -> List[Cue]:
+    """Chinese-only subtitles for a talk in another language: each sentence's translation in its own
+    lines, instead of cut where the spoken lines happen to break ("我打电话给特拉维斯 / 县的书记员").
+    The sentence keeps its time span; its lines share it by length, snapped to the spoken line
+    boundaries when one is near. Cues spoken in Chinese pass through unchanged."""
+    out: List[Cue] = []
+    groups: List[List[Cue]] = []
+    for c in cues:   # one group per translated sentence (cues that share it, one after another)
+        prev = groups[-1][-1] if groups else None
+        if (prev is not None and c.sentence and c.sentence == prev.sentence and c.lang == prev.lang
+                and c.start >= prev.start and c.tl_start - prev.tl_end < 1.0):
+            groups[-1].append(c)
+        else:
+            groups.append([c])
+    bare = lambda t: re.sub(r"[\s，。！？、；：,;:!?.…]", "", t)  # noqa: E731
+    for g in groups:
+        if g[0].lang == "zh" or not any(c.translation for c in g):
+            out += [replace(c) for c in g]
+            continue
+        pieces = []
+        for c in g:
+            if c.translation and (not pieces or c.translation != pieces[-1]):   # a short sentence shown whole on each line
+                pieces.append(c.translation.strip())
+        # the sentence as translated, unless someone has since corrected a line's text (cues.json)
+        text = g[0].sentence if g[0].sentence and bare(g[0].sentence) == bare("".join(pieces)) else "".join(pieces)
+        lines = _zh_lines(text, max_units)
+        a, b = g[0].tl_start, g[-1].tl_end
+        joins = [c.tl_end for c in g[:-1]]
+        total = sum(visual_units(x) for x in lines) or 1.0
+        t, acc = a, 0.0
+        for i, line in enumerate(lines):
+            acc += visual_units(line)
+            e = b if i == len(lines) - 1 else a + (b - a) * acc / total
+            near = [j for j in joins if abs(j - e) < 0.35]
+            if near and i < len(lines) - 1:
+                e = min(near, key=lambda j: abs(j - e))
+            e = max(e, t + 0.3)
+            out.append(Cue(id=0, start=g[0].start, end=g[-1].end, lang="en", text=" ".join(c.text for c in g),
+                           translation=line, tl_start=round(t, 3), tl_end=round(min(e, b) if i < len(lines) - 1 else b, 3)))
+            t = out[-1].tl_end + 0.0
+    for i, c in enumerate(out):
+        c.id = i + 1
     return out
 
 

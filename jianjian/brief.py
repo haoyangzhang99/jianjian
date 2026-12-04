@@ -59,6 +59,8 @@ QUESTIONS: List[dict] = [
          {"id": "zh", "zh": "中文", "en": "Chinese"},
          {"id": "en", "zh": "英文", "en": "English"},
          {"id": "bi", "zh": "中英双语", "en": "Chinese and English"},
+        {"id": "two", "zh": "中英两版（各出一个视频，画面上的字也跟着换）",
+         "en": "Two videos: one in English, one in Chinese (the text on screen too)"},
          {"id": "none", "zh": "不要", "en": "None"}]},
 ]
 QID = {q["id"]: q for q in QUESTIONS}
@@ -166,7 +168,8 @@ def normalize_answers(raw: dict, orientation: str = "") -> dict:
     if s:
         s = str(s).lower().replace(" ", "")
         a["subtitles"] = {"zh+en": "bi", "en+zh": "bi", "bilingual": "bi", "chinese": "zh", "english": "en",
-                          "off": "none"}.get(s, s)
+                          "off": "none", "en,zh": "two", "zh,en": "two", "en|zh": "two", "zh|en": "two",
+                          "separate": "two", "versions": "two", "两版": "two", "中英两版": "two"}.get(s, s)
     return a
 
 
@@ -198,6 +201,7 @@ WHY = {
     ("clean", "script"): ("旁边有稿子，按稿子标最干净。", "There's a script next to it: marking the transcript gives the cleanest cut."),
     ("clean", "fillers"): ("自动去口头禅，可疑的列出来给你确认。", "Fillers go automatically; doubtful ones are listed for you."),
     ("subtitles", "bi"): ("中英双语两边观众都能看。", "Both audiences can follow."),
+    ("subtitles", "two"): ("两个平台的观众各看自己语言的一版。", "Each audience gets a version in its own language."),
 }
 
 
@@ -241,7 +245,12 @@ def settings(answers: dict, f: dict) -> dict:
     """jianjian edit settings that follow from the answers."""
     t, plat = answers["type"], answers.get("platforms", "short")
     short = plat in ("short", "both")
-    s = {"subs": answers["subtitles"]}
+    two = answers["subtitles"] == "two"
+    # two versions: the edit makes both subtitle tracks and a clean MP4; the visuals page draws one
+    # language per version (jianjian visuals --versions en,zh)
+    s = {"subs": "bi" if two else answers["subtitles"]}
+    if two:
+        s["burn"] = False
     if t in ("talk", "talk-visuals"):
         s.update(preset="shorts" if short else "youtube", speed=1.2 if short else 1.0)
         if answers.get("clean") == "fillers":
@@ -302,7 +311,10 @@ def sheet(answers: dict, f: dict, s: dict, lang: str = "zh") -> str:
     if s.get("speed", 1.0) != 1.0:
         do.append(f"整体 {s['speed']:g} 倍速" if zh else f"speed it up to {s['speed']:g}x overall")
     subs = {"zh": ("中文字幕", "Chinese subtitles"), "en": ("英文字幕", "English subtitles"),
-            "bi": ("中英双语字幕", "Chinese and English subtitles"), "none": ("不加字幕", "no subtitles")}[answers["subtitles"]]
+            "bi": ("中英双语字幕", "Chinese and English subtitles"), "none": ("不加字幕", "no subtitles"),
+            "two": ("出英文字幕版和中文字幕版两个视频，画面上的字也跟着字幕的语言",
+                    "make two videos, one with English and one with Chinese subtitles, the text on screen in the same language")
+            }[answers["subtitles"]]
     do.append(subs[0 if zh else 1])
     if t == "talk-visuals":
         do.append("配讲解画面" if zh else "add explainer visuals")
@@ -348,7 +360,17 @@ def commands(answers: dict, s: dict, videos: List[str], brief_path: str) -> List
                  f"jianjian edit {talk_dir}/assembled.mov --brief {bp}"]
     else:
         cmds.append(f"jianjian edit {v} --brief {bp}")
-    if t == "talk-visuals":
+    if answers.get("subtitles") == "two" and t in ("talk", "talk-visuals"):
+        src = videos[0] if not (t.startswith("talk") and answers.get("clean") == "script") \
+            else os.path.join(os.path.splitext(os.path.abspath(videos[0]))[0] + "_talk", "assembled.mov")
+        edit_dir = os.path.join(os.path.dirname(os.path.abspath(src)), os.path.splitext(os.path.basename(src))[0] + "_edit")
+        cmds.append(f"jianjian visuals new {shlex.quote(edit_dir)} --versions en,zh")
+        if t == "talk-visuals":
+            cmds.append("# write the scenes, text as <t en=\"..\" zh=\"..\"></t> (skill/recipes/talk-visuals.md), then:")
+        else:
+            cmds.append("# no scenes needed: the two versions only differ in their subtitles")
+        cmds.append(f"jianjian visuals render {shlex.quote(edit_dir + '_visuals')}")
+    elif t == "talk-visuals":
         cmds.append("# then the visuals: skill/recipes/talk-visuals.md")
     return cmds
 
@@ -375,7 +397,7 @@ def apply_to_args(brief: dict, a) -> None:
     s = brief["settings"]
     if not (a.preset or a.no_cut or (a.max_pause and a.keep_pause)):
         a.preset = s.get("preset")
-    defaults = {"speed": 1.0, "subs": "bi", "cut_fillers": False, "lang": "auto", "loudness": "auto"}
+    defaults = {"speed": 1.0, "subs": "bi", "cut_fillers": False, "lang": "auto", "loudness": "auto", "burn": True}
     for k, d in defaults.items():
-        if k in s and getattr(a, k) == d:
+        if k in s and getattr(a, k, d) == d:
             setattr(a, k, str(s[k]) if k == "loudness" else s[k])

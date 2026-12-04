@@ -70,6 +70,7 @@ jianjian edit ~/Videos/episode.mp4 --preset conversation --cut-fillers --speed 1
 jianjian frames ~/Videos/episode_edit/episode_edited.mp4 0:12 1:03 --count 6   # stills in one image
 jianjian visuals new ~/Videos/talk_edit        # visuals that fill the screen, the speaker in a window
 jianjian visuals render ~/Videos/talk_edit_visuals --until 25   # a sample (needs Node.js)
+jianjian visuals new ~/Videos/talk_edit --versions en,zh   # an English and a Chinese video from one edit
 jianjian doctor                                    # check the environment
 ```
 

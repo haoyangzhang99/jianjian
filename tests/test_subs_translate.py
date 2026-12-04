@@ -135,3 +135,29 @@ def test_english_first_bilingual_subtitles(tmp_path):
     write_ass(str(tmp_path / "b.ass"), [c], 1080, 1920, "PingFang SC", order=("en", "zh"))
     line = [x for x in open(tmp_path / "b.ass", encoding="utf-8") if x.startswith("Dialogue")][0]
     assert line.rstrip().endswith("Good morning\\N{\\fs46\\c&H00E6E6E6&}早上好")
+
+
+def test_a_split_translation_line_does_not_start_with_de():
+    from jianjian.translate import split_translation
+    parts = split_translation("不会因为德克萨斯州的规定而被剥夺投票权。", [3, 2], "zh")
+    assert len(parts) == 2 and not parts[1].startswith("的") and "".join(parts).startswith("不会因为德克萨斯州的规定")
+
+
+def test_chinese_only_subtitles_of_an_english_talk_follow_the_translated_sentence():
+    from jianjian.subs import Cue, reflow_translation
+    from jianjian.translate import split_translation
+    en = ["I thought that if I was careful enough that I would", "be able to vote like normal and I wouldn't be",
+          "disenfranchised by the state of Texas."]
+    zh = "我以为只要小心点，就能像平时一样投票，不会因为德克萨斯州的规定而被剥夺投票权。"
+    pieces = split_translation(zh, [len(x) for x in en], "zh")
+    cues = [Cue(i + 1, 2.0 * i, 2.0 * i + 1.9, "en", t, p, 2.0 * i, 2.0 * i + 1.9, zh)
+            for i, (t, p) in enumerate(zip(en, pieces))]
+    out = reflow_translation(cues, 16)
+    lines = [c.zh for c in out]
+    assert "".join(lines).replace("，", "") == zh.replace("，", "")
+    assert all(len(x) <= 16 for x in lines) and not any(x.startswith("的") for x in lines), lines
+    assert out[0].tl_start == 0.0 and out[-1].tl_end == 5.9
+    assert all(a.tl_end <= b.tl_start + 1e-6 for a, b in zip(out, out[1:]))
+    # a line corrected by hand in cues.json wins over the stored sentence
+    cues[2].translation = "而被剥夺选举权。"
+    assert reflow_translation(cues, 16)[-1].zh.endswith("选举权。")

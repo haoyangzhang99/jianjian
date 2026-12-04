@@ -283,28 +283,42 @@ def cmd_visuals(a) -> int:
         if a.vis_cmd == "new":
             edit = os.path.abspath(os.path.expanduser(a.edit))
             project = os.path.abspath(a.dir) if a.dir else edit.rstrip("/") + "_visuals"
-            r = vz.new_project(edit, project, a.template, a.subs)
-            print(f"{r['orientation']} visuals project: {project}\n"
+            langs = [x.strip() for x in a.versions.split(",") if x.strip()] if a.versions else None
+            r = vz.new_project(edit, project, a.template, a.subs, langs)
+            print(f"{r['orientation']} visuals project: {project}"
+                  + (f" ({' and '.join(langs)} versions)" if langs else "") + "\n"
                   f"Write scenes in {project}/scenes/ (examples: scenes/00_examples.html), then:\n"
                   f"jianjian visuals build {shlex.quote(project)} --until 30")
             return 0
         project = os.path.abspath(a.dir)
         if not os.path.isfile(os.path.join(project, "visuals.json")):
             die(f"{project} isn't a visuals project (no visuals.json): start with `jianjian visuals new <edit folder>`")
-        r = vz.build_page(project, a.until)
-        for w in r["warnings"]:
-            log(f"WARNING: {w}")
-        if a.vis_cmd == "build" and a.no_assets:
-            pass
-        else:
-            vz.cut_assets(project, r["edit"], r["dur"], r["size"])
-        print(f"{len(r['scenes'])} scenes, {r['subtitles']} subtitles, {r['chapters']} chapters; "
-              f"{r['dur']:.2f}s of {r['total']:.2f}s -> {r['page']}")
+        cfg = read_json(os.path.join(project, "visuals.json"))
+        todo = vz.versions(cfg)
+        if a.version:
+            if a.version not in todo:
+                die(f"this project's versions are {', '.join(v for v in todo if v) or 'none'}")
+            todo = [a.version]
+        built = []
+        for v in todo:
+            r = vz.build_page(project, a.until, v)
+            for w in r["warnings"]:
+                log(f"WARNING: {w}")
+            print(f"{(v + ': ') if v else ''}{len(r['scenes'])} scenes, {r['subtitles']} subtitles, "
+                  f"{r['chapters']} chapters; {r['dur']:.2f}s of {r['total']:.2f}s -> {r['page']}")
+            built.append(r)
+        if not (a.vis_cmd == "build" and a.no_assets):
+            vz.cut_assets([r["hf"] for r in built], built[0]["edit"], built[0]["dur"], built[0]["size"])
         if a.vis_cmd == "render":
-            out = os.path.abspath(a.out) if a.out else unique_path(
-                os.path.join(project, ("sample" if a.until else "visuals") + ".mp4"))
-            vz.render(project, out, r["edit"]["fps"])
-            print(f"wrote {out}\ncheck it: jianjian frames {shlex.quote(out)} --count 6")
+            for r in built:
+                stem = ("sample" if a.until else "visuals") + (f"_{r['version']}" if r["version"] else "")
+                if a.out:
+                    base, ext = os.path.splitext(os.path.abspath(a.out))
+                    out = base + (f"_{r['version']}" if r["version"] and len(built) > 1 else "") + (ext or ".mp4")
+                else:
+                    out = unique_path(os.path.join(project, stem + ".mp4"))
+                vz.render(r["hf"], out, r["edit"]["fps"])
+                print(f"wrote {out}\ncheck it: jianjian frames {shlex.quote(out)} --count 6")
         return 0
     except vz.VisualsError as e:
         die(str(e))
@@ -499,12 +513,16 @@ def main(argv=None) -> int:
     v1.add_argument("edit", help="the edit's output folder (made with --no-burn)")
     v1.add_argument("--dir", help="project folder (default: <edit folder>_visuals)")
     v1.add_argument("--template", default="plain", help="template name or folder (default: plain)")
-    v1.add_argument("--subs", choices=["zh", "en", "bi", "none"], default="zh", help="subtitles drawn on the page")
+    v1.add_argument("--subs", choices=["zh", "en", "bi", "none"], default="zh",
+                    help="subtitles drawn on the page (one version)")
+    v1.add_argument("--versions", help="one video per language, subtitles and page text both in it: en,zh "
+                                       "(the edit needs --subs bi)")
     for name, hlp in (("build", "write hf/index.html (and the speaker and sound assets)"),
                       ("render", "build, then render the MP4 with HyperFrames")):
         v = vss.add_parser(name, help=hlp)
         v.add_argument("dir", help="the visuals project folder")
         v.add_argument("--until", type=float, help="only the first N seconds (a sample)")
+        v.add_argument("--version", choices=["en", "zh"], help="only this language version")
         if name == "build":
             v.add_argument("--no-assets", action="store_true", help="only the page, keep the cut assets")
         else:

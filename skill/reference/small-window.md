@@ -31,6 +31,13 @@ and renders it directly.
    - `chapters.tsv`: `name<TAB>first words` per line; ticks on the progress line.
    - In this layout an empty page looks broken: fill every long passage with a scene, and turn
      moments that meant "back to the speaker" into `spk="big"` scenes.
+   - **Two language versions** (`visuals new --versions en,zh`, the edit made with `--subs bi`): one
+     video with English subtitles and English text on the page, one with Chinese. Write every text
+     once for both: `<t en="What happened" zh="发生了什么"></t>`; an element with `lang="en"` or
+     `lang="zh"` shows only in that version. Anchors stay words as spoken. The renders are
+     `sample_en.mp4` / `sample_zh.mp4` (`visuals_*.mp4` for the whole video); `--version en` makes
+     only one. Check the stills of both: Chinese and English lines differ in length, and a
+     heading that fits in one can wrap in the other.
 4. **Look and sample:** `jianjian visuals render <project> --until 25` builds the page, cuts the
    speaker picture and sound into `hf/assets/` and renders `sample.mp4` (Node.js needed; the first
    run downloads HyperFrames). `jianjian frames sample.mp4 <t1> <t2> <t3>` gives three stills: the

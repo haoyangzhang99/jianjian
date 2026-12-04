@@ -157,6 +157,7 @@ def _latin(tok: str) -> bool:
 
 
 def split_translation(text: str, weights: Sequence[float], target: str) -> List[str]:
+    from .subs import LEANS_ON_NEXT, LEANS_ON_PREV
     """Split a sentence translation over n cues in proportion to their source lengths: only between
     words, never inside a Latin name, and preferably right after punctuation."""
     n = len(weights)
@@ -192,6 +193,8 @@ def split_translation(text: str, weights: Sequence[float], target: str) -> List[
             if not allowed(j) or not has_text(prev, j):
                 continue
             score = abs(pos[j] - ideal) - (bonus if toks[j - 1].strip()[-1:] in BREAK_AFTER else 0)
+            if target == "zh" and (toks[j].strip()[:1] in LEANS_ON_PREV or toks[j - 1].strip() in LEANS_ON_NEXT):
+                score += bonus / 2   # "不会因为德克萨斯州 / 的规定": a line doesn't start with 的 or end on 是
             if best is None or score < best[0]:
                 best = (score, j)
         if best is None:
@@ -249,6 +252,7 @@ def translate_cues(cues: Sequence[Cue], model_id: str, batch: int = 1, context: 
             pieces = split_translation(r, [len(c.text) for c in g], target)
             for c, piece in zip(g, pieces):
                 c.translation = piece
+                c.sentence = r.strip() if len(g) > 1 else ""
     log(f"translation done in {time.time() - t0:.0f}s; {retried} sentences retried one by one, "
         f"{len(failed)} lines failed")
     return {"model": model_id, "seconds": round(time.time() - t0, 1), "retried": retried,

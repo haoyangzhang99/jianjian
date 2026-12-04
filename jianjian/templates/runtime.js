@@ -1,7 +1,8 @@
 /* jianjian visuals runtime: put into every built page (jianjian visuals build), before the
    template's own script. A template calls
      JJ.run(D, tl, { layout, ease })
-   with D (timing from the build: dur, total, w, h, scenes, focus) and its GSAP timeline. It drives:
+   with D (timing from the build: dur, total, w, h, scenes, focus, text) and its GSAP timeline. It drives:
+   - a language version (D.text = "en" / "zh"): only elements with that lang, or no lang, show;
    - the speaker: one video, shown "full" (the whole frame), "big" or "small" (cropped to the face
      area D.focus and moved into the template's layout rectangles); a scene's spk="..." picks one;
    - each scene's fade in and out, and its elements' data-* times (already seconds, the build
@@ -46,6 +47,13 @@
   };
 
   JJ.run = function (D, tl, opts) {
+    // a language version shows only its own text: elements marked lang="en" / lang="zh"
+    if (D.text) {
+      const st = document.createElement("style");
+      st.textContent = `body [lang]:not([lang="${D.text}"]) { display: none !important; }`;
+      document.head.appendChild(st);
+      document.body.classList.add("text-" + D.text);
+    }
     const E = (opts && opts.ease) || "power3.out", EIO = "power2.inOut";
     const S = JJ.speakerStates(D, opts.layout);
     const frame = document.getElementById("frame");

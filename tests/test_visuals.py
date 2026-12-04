@@ -94,3 +94,37 @@ def test_parse_srt(tmp_path):
     p.write_text("1\n00:01:02,500 --> 00:01:04,000\nline one\nline two\n\n2\n00:01:05,000 --> 00:01:06,000\nx\n")
     assert vz.parse_srt(str(p))[0] == {"s": 62.5, "e": 64.0, "lines": ["line one", "line two"]}
     assert os.path.isfile(os.path.join(vz.TEMPLATES, "runtime.js"))
+
+
+def test_localize_picks_the_versions_text():
+    body = '<div><t en="Three habits" zh="三个习惯"></t> / <t en="x" zh="y"/></div>'
+    assert vz.localize(body, "zh", "s") == "<div>三个习惯 / y</div>"
+    assert vz.localize(body, "en", "s") == "<div>Three habits / x</div>"
+    assert vz.localize(body, None, "s") == "<div>Three habits / x</div>"
+    with pytest.raises(vz.VisualsError, match="no zh text"):
+        vz.localize('<t en="only English"></t>', "zh", "scene a")
+
+
+def test_two_versions_build_two_pages_with_their_own_subtitles_and_text(tmp_path):
+    ed = make_edit(tmp_path)
+    (ed / "talk.en.srt").write_text("1\n00:00:00,900 --> 00:00:01,900\nThree small habits\n")
+    proj = tmp_path / "v"
+    vz.new_project(str(ed), str(proj), "plain", "zh", ["en", "zh"])
+    assert vz.versions(json.load(open(proj / "visuals.json"))) == ["en", "zh"]
+    (proj / "scenes" / "10.html").write_text(
+        '<scene id="a" from="three small"><div class="F"><div data-at="habits"><t en="Habits" zh="习惯"></t></div>'
+        '<p lang="en">only in English</p></div></scene>')
+    en, zh = vz.build_page(str(proj), version="en"), vz.build_page(str(proj), version="zh")
+    pe, pz = open(en["page"], encoding="utf-8").read(), open(zh["page"], encoding="utf-8").read()
+    assert en["hf"].endswith("hf_en") and zh["hf"].endswith("hf_zh")
+    assert "Three small habits" in pe and ">Habits<" in pe and "三个小习惯" not in pe
+    assert "三个小习惯" in pz and ">习惯<" in pz and ">Habits<" not in pz
+    assert '"text": "en"' in pe and '"text": "zh"' in pz and 'lang="en"' in pz   # hidden by the runtime in zh
+
+
+def test_a_version_without_its_subtitles_is_refused(tmp_path):
+    ed = make_edit(tmp_path)                       # has zh subtitles only
+    proj = tmp_path / "v"
+    vz.new_project(str(ed), str(proj), "plain", "zh", ["en", "zh"])
+    with pytest.raises(vz.VisualsError, match="--subs bi"):
+        vz.build_page(str(proj), version="en")
