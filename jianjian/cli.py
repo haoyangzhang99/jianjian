@@ -250,6 +250,31 @@ def cmd_talk(a) -> int:
     return 1
 
 
+def cmd_frames(a) -> int:
+    """Stills at chosen moments in one image, with their times."""
+    from .clips import seconds
+    from .frames import contact_sheet, even_times
+    from .job import unique_path
+    from .media import probe
+    if not os.path.isfile(a.video):
+        die(f"not found: {a.video}")
+    try:
+        times = [seconds(t) for t in a.times]
+    except ValueError as e:
+        die(f"times are seconds or m:ss: {e}")
+    if a.count:
+        times += even_times(probe(a.video).duration, a.count)
+    if not times:
+        die("give times (seconds or m:ss) or --count N")
+    out = a.out or unique_path(os.path.splitext(os.path.abspath(a.video))[0] + "_frames.jpg")
+    try:
+        r = contact_sheet(a.video, times, out, a.width, a.cols)
+    except ValueError as e:
+        die(str(e))
+    print(f"{r['frames']} frames ({r['cols']}x{r['rows']}) -> {r['file']}")
+    return 0
+
+
 def cmd_clips(a) -> int:
     """Cut a finished video into clips (series parts or highlights); see jianjian/clips.py."""
     from . import clips
@@ -274,6 +299,9 @@ def cmd_clips(a) -> int:
     stem = os.path.splitext(os.path.basename(video))[0]
     out = os.path.abspath(os.path.expanduser(a.out or os.path.join(os.path.dirname(video), f"{stem}_clips")))
     try:
+        if a.fps is None:
+            from .media import output_fps, probe
+            a.fps = output_fps(probe(video).fps)
         done = clips.run(video, specs, out, ff, ffmpeg_caps(ff), fps=a.fps, window=a.snap, prefix=a.prefix)
     except (ValueError, RuntimeError) as e:
         die(f"clips: {e}")
@@ -369,7 +397,8 @@ def main(argv=None) -> int:
     r.add_argument("--no-burn", dest="burn", action="store_false", help="don't burn subtitles into the MP4")
     r.add_argument("--soft-subs", action="store_true", help="also embed selectable subtitle tracks")
     r.add_argument("--encoder", default="auto", help="auto | h264_videotoolbox | libx264")
-    r.add_argument("--fps", type=int, default=30, choices=[24, 25, 30, 48, 50, 60])
+    r.add_argument("--fps", type=int, default=None, choices=[24, 25, 30, 48, 50, 60],
+                   help="frame rate of the edit (default: the source's, e.g. 30 or 60)")
     r.add_argument("--speed", type=float, default=1.0,
                    help="play the whole edit faster, pitch kept (e.g. 1.05; above ~1.15 sounds rushed)")
     r.add_argument("--font", default="", help="subtitle font for the MP4 (default PingFang SC)")
@@ -390,7 +419,7 @@ def main(argv=None) -> int:
     c.add_argument("--snap", type=float, default=0.25,
                    help="move each edge to the quietest frame within this many seconds (0 = exact times)")
     c.add_argument("--prefix", default="", help="file name prefix, e.g. ep01_")
-    c.add_argument("--fps", type=int, default=30)
+    c.add_argument("--fps", type=int, default=None, help="default: the video's own frame rate")
     c.set_defaults(func=cmd_clips)
 
     d = sub.add_parser("doctor", help="check the environment")
@@ -412,6 +441,15 @@ def main(argv=None) -> int:
     br.add_argument("--out", help="output folder (default: <video folder>/<name>_edit)")
     br.add_argument("--confirm", metavar="BRIEF", help="record the user's OK on this brief (file or output folder)")
     br.set_defaults(func=cmd_brief)
+
+    fr = sub.add_parser("frames", help="stills at chosen moments, tiled into one image with their times")
+    fr.add_argument("video")
+    fr.add_argument("times", nargs="*", help="seconds or m:ss")
+    fr.add_argument("--count", type=int, help="also N moments evenly spread over the video")
+    fr.add_argument("-o", "--out", help="image file (default: <video>_frames.jpg, a new name if it exists)")
+    fr.add_argument("--width", type=int, default=480, help="width of each still (default 480)")
+    fr.add_argument("--cols", type=int, help="stills per row (default up to 4)")
+    fr.set_defaults(func=cmd_frames)
 
     tk = sub.add_parser("talk", help="a scripted solo talk: transcript to mark, plan, assemble, verify")
     ts = tk.add_subparsers(dest="talk_cmd", required=True)

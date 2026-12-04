@@ -14,7 +14,7 @@ timed to the final cut, and every recut means re-timing them.
    If the user has a template of their own (a skill or a folder), use it; otherwise start from
    `skill/animations/steps.html`.
 3. **Checkpoint `style`:** render three stills of one scene in different looks and let them
-   choose. Don't build the whole video before this.
+   choose (`JIANJIAN frames` puts stills side by side with their times). Don't build the whole video before this.
 4. **Checkpoint `sample`:** render 10–30 s of the real video with the chosen look and wait for
    their OK.
 5. **Build the rest**, then the subtitles (checkpoint `subtitles`,

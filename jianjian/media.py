@@ -10,6 +10,16 @@ from dataclasses import dataclass, asdict
 HDR_TRANSFERS = {"arib-std-b67": "HLG", "smpte2084": "PQ"}
 
 
+FPS_CHOICES = (24, 25, 30, 48, 50, 60)
+
+
+def output_fps(fps: float) -> int:
+    """The frame rate to edit at: the source's, rounded to a standard rate (29.97 -> 30, 59.94 -> 60);
+    30 for anything else (a variable-rate screen recording, a 15-fps webcam)."""
+    best = min(FPS_CHOICES, key=lambda c: abs(c - fps))
+    return best if abs(best - fps) < 0.6 else 30
+
+
 @dataclass
 class MediaInfo:
     path: str

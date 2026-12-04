@@ -21,7 +21,8 @@
 | term list for translation | `--glossary terms.txt` (lines `源词 = target`) |
 | explainer animation / 演示动画 / show a diagram while I talk | `--animations animations.json` (HyperFrames pages, source time), [animations.md](animations.md) |
 | scripted solo talk (口播) / retakes / 有几句说了两三遍 / give me a transcript to mark | the `clean` question's `script` option ([SKILL.md](../SKILL.md) §0, recommended when there is a script); then the transcript, their edit, the assembled source, [marking-transcript.md](marking-transcript.md) |
-| 60-fps recording, or "keep the source frame rate" | `--fps 60` (the default is 30 whatever the source is) |
+| a different frame rate from the recording's | `--fps 30` (the default follows the source: a 60-fps phone video is edited at 60, a 29.97 call at 30) |
+| show me what it looks like at 0:12 / a few stills / 截图看看 | `JIANJIAN frames VIDEO 0:12 1:03 …` (or `--count 9`): one image, each still labelled with its time |
 | visuals fill the screen, speaker in a small window / 人缩到小窗里 | one HyperFrames composition for the whole video, [small-window.md](small-window.md) |
 | background music / 配乐 / sound effects | [music.md](music.md) |
 | split the finished video into parts / pick highlights / 切片 / 高光 | `JIANJIAN clips VIDEO NAME=START-END ...`, [clips.md](../recipes/clips.md) |
