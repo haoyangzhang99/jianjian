@@ -59,7 +59,7 @@ def crash_warning(version: str, macos: str) -> str:
         return ""
     if mac >= 27 and kd >= (26, 4):
         return (f"Kdenlive {version} crashes at startup on macOS {macos}; install Kdenlive 25.12.2 from "
-                "https://download.kde.org/Attic/kdenlive/25.12/macOS/ (README → Pitfalls)")
+                "https://download.kde.org/Attic/kdenlive/25.12/macOS/ (docs/PITFALLS.md)")
     return ""
 
 

@@ -1,0 +1,23 @@
+# Recipe: talk-visuals — one person to camera, with explainer visuals
+
+The `talk` recipe, then visuals made with HyperFrames. Do the cut first and finish it: visuals are
+timed to the final cut, and every recut means re-timing them.
+
+## Steps
+
+1. **The cut:** steps 1–2 of [talk.md](talk.md) (the marked transcript, the opening plan).
+2. **Pick the layout** with the user:
+   - **over the talk** (the speaker stays full screen, cards or diagrams appear beside or over
+     them): [../reference/animations.md](../reference/animations.md);
+   - **the speaker in a small window** (the visuals fill the screen; suits knowledge videos):
+     [../reference/small-window.md](../reference/small-window.md).
+   If the user has a template of their own (a skill or a folder), use it; otherwise start from
+   `skill/animations/steps.html`.
+3. **Checkpoint `style`:** render three stills of one scene in different looks and let them
+   choose. Don't build the whole video before this.
+4. **Checkpoint `sample`:** render 10–30 s of the real video with the chosen look and wait for
+   their OK.
+5. **Build the rest**, then the subtitles (checkpoint `subtitles`,
+   [../reference/subtitles-review.md](../reference/subtitles-review.md)) and the result with the
+   "Listen to these first" list (checkpoint `final`, [../SKILL.md](../SKILL.md) §3). With the small
+   window, speed up the approved render 1.2× as the very last step for a short video.

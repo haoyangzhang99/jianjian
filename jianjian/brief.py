@@ -330,16 +330,16 @@ def commands(answers: dict, s: dict, videos: List[str], brief_path: str) -> List
     """What the agent runs after the user says yes, in order (# lines are steps for the agent)."""
     t, v, bp = answers["type"], shlex.quote(os.path.abspath(videos[0])), shlex.quote(brief_path)
     if t == "clips":
-        return [f"# read the subtitles or transcript of {v}, pick moments (skill/SKILL.md §6), then:",
+        return [f"# read the subtitles or transcript of {v}, pick moments (skill/recipes/clips.md), then:",
                 f"jianjian clips {v} NAME=START-END ..."]
     cmds = []
     if len(videos) > 1:
-        cmds.append("# several files: join them first (README → Pitfalls, joining recordings)")
+        cmds.append("# several files: join them first (docs/PITFALLS.md: joining recordings from different apps)")
     if t.startswith("talk") and answers.get("clean") == "script":
         cmds += [f".venv/bin/python tools/words_by_pause.py {v} -o words.json",
                  ".venv/bin/python tools/marking.py make words.json -o transcript.md"
                  + ("" if s.get("lang") == "zh" else " --english"),
-                 "# flag the lines (skill/SKILL.md §4b"
+                 "# flag the lines (skill/reference/marking-transcript.md"
                  + (f"; the script is {shlex.quote(answers['script'])}" if answers.get("script") else "")
                  + "), wait for the user's marks, then:",
                  ".venv/bin/python tools/assemble_takes.py plan.json assembled.mov",
@@ -347,7 +347,7 @@ def commands(answers: dict, s: dict, videos: List[str], brief_path: str) -> List
     else:
         cmds.append(f"jianjian edit {v} --brief {bp}")
     if t == "talk-visuals":
-        cmds.append("# then the visuals: skill/SKILL.md §5b (overlay) or §5c (speaker in a small window)")
+        cmds.append("# then the visuals: skill/recipes/talk-visuals.md")
     return cmds
 
 

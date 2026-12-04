@@ -7,6 +7,8 @@ Thanks for helping. A few things make reviews quick:
 - **Read [docs/DECISIONS.md](docs/DECISIONS.md)** before changing how transcription, cutting,
   translation or rendering works. Several obvious alternatives were tried and failed; the file says
   why.
+- **Write mistakes down** in [docs/PITFALLS.md](docs/PITFALLS.md), under their topic, in the same
+  pull request as the fix: what went wrong, why, and what to do.
 - **Run the unit tests**: install pytest once (`uv pip install --python .venv/bin/python -r requirements-dev.txt`,
   or `.venv/bin/python -m pip install -r requirements-dev.txt`), then
   `.venv/bin/python -m pytest`. They run in seconds and need no models.
