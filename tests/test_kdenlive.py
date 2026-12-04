@@ -6,7 +6,6 @@ import numpy as np
 import pytest
 
 from jianjian import kdenlive as kd
-from jianjian.cli import _pick_editor
 from jianjian.cuts import apply_inserts, keep_ranges_from_cuts
 from jianjian.media import MediaInfo
 from jianjian.validate import check_project
@@ -80,14 +79,16 @@ def test_crash_warning_only_for_new_kdenlive_on_macos_27():
     assert not kd.crash_warning("", "27.2")
 
 
-def test_auto_falls_back_to_jianying_only_when_kdenlive_is_missing(tmp_path, monkeypatch):
-    monkeypatch.setattr(kd, "find_app", lambda *a: "")
-    assert _pick_editor("auto", str(tmp_path)) == "jianying"   # Jianying's drafts folder exists
-    assert _pick_editor("auto", str(tmp_path / "nope")) in ("kdenlive", "jianying")
-    assert _pick_editor("kdenlive", str(tmp_path)) == "kdenlive"
-    monkeypatch.setattr(kd, "find_app", lambda *a: "/Applications/kdenlive.app")
-    assert _pick_editor("auto", str(tmp_path)) == "kdenlive"
-    assert _pick_editor("jianying", str(tmp_path)) == "jianying"
+def test_edit_makes_only_the_mp4_unless_a_project_is_asked_for(monkeypatch):
+    from jianjian import cli
+    seen = {}
+    monkeypatch.setattr(cli, "cmd_edit", lambda a: seen.update(project=a.project, name=a.project_name) or 0)
+    cli.main(["edit", "v.mp4", "--preset", "podcast"])
+    assert seen == {"project": "none", "name": None}
+    cli.main(["edit", "v.mp4", "--preset", "podcast", "--project", "kdenlive", "--draft-name", "ep1"])
+    assert seen == {"project": "kdenlive", "name": "ep1"}
+    cli.main(["edit", "v.mp4", "--preset", "podcast", "--no-draft"])  # old scripts still run
+    assert seen["project"] == "none"
 
 
 @pytest.mark.skipif(not (FF and MELT), reason="needs ffmpeg and melt (Kdenlive)")

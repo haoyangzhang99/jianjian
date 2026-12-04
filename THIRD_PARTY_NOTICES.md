@@ -1,14 +1,11 @@
 # Third-party notices
 
-jianjian's own code is MIT-licensed (see [LICENSE](LICENSE)). It bundles one third-party library
-and, at setup time, downloads packages and models that keep their own licenses. The optional
+jianjian's own code is MIT-licensed (see [LICENSE](LICENSE)). It bundles no third-party code; at
+setup time it downloads packages and models that keep their own licenses. The optional
 `--animations` fetches a few more tools the first time it runs (see the last table).
 
-## Bundled in this repository
-
-| Component | License | Where |
-|---|---|---|
-| [pyJianYingDraft](https://github.com/GuanYixuan/pyJianYingDraft) by GuanYixuan | Apache-2.0 | `vendor/pyJianYingDraft/`, unmodified, upstream commit `6bb2d06a713f7b58e1375269daec835a03882086`; its license is in `vendor/pyJianYingDraft/LICENSE` |
+Versions before 2026-12 bundled [pyJianYingDraft](https://github.com/GuanYixuan/pyJianYingDraft)
+(Apache-2.0, by GuanYixuan) to write Jianying drafts; it was removed with that feature.
 
 ## Python packages installed by `setup.sh` (not bundled)
 
@@ -65,6 +62,5 @@ that uses it.
 
 ## Trademarks
 
-Jianying (剪映) and CapCut are trademarks of ByteDance. jianjian is an independent project and is
-not affiliated with or endorsed by ByteDance. Kdenlive is a KDE project; jianjian is not affiliated
-with KDE.
+Kdenlive is a KDE project; jianjian is not affiliated with KDE. Jianying (剪映) is a trademark of
+ByteDance, named here only to say jianjian no longer writes its drafts.

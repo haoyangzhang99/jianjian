@@ -12,7 +12,7 @@ say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 
 say "Checking machine"
 echo "macOS $(sw_vers -productVersion 2>/dev/null || echo '?') on $(uname -m)"
-[[ "$(uname -s)" == "Darwin" ]] || echo "WARNING: not macOS — Jianying install and MLX translation won't work"
+[[ "$(uname -s)" == "Darwin" ]] || echo "WARNING: not macOS — MLX translation won't work (jianjian is made for Apple Silicon Macs)"
 [[ "$(uname -m)" == "arm64" ]] || echo "WARNING: not Apple Silicon — MLX translation won't work"
 RAM_GB=$(( $(sysctl -n hw.memsize 2>/dev/null || echo 8589934592) / 1073741824 ))
 FREE_GB=$(df -g "$HOME" | awk 'NR==2 {print $4}')

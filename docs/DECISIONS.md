@@ -1,23 +1,25 @@
 # Design decisions
 
 Why jianjian works the way it does. Most entries come from testing the pipeline on a real
-15-minute, two-speaker English conversation recorded on a video call, on an Apple Silicon Mac with
-Jianying Pro 11.5. Read this before "simplifying" something: several obvious-looking alternatives
+15-minute, two-speaker English conversation recorded on a video call, on an Apple Silicon Mac.
+Read this before "simplifying" something: several obvious-looking alternatives
 were tried and failed.
 
-## Kdenlive projects (the default editor project)
+## Output: an MP4, and a Kdenlive project on request
 
-- **Kdenlive is the default, Jianying the fallback.** Kdenlive is open source (GPL-3; jianjian only
-  writes a file for it, so its MIT license is unaffected) and its project format is plain MLT XML:
-  no encryption, no reverse-engineered library, and nothing that breaks when the app updates.
-  `--editor auto` makes a Kdenlive project, or a Jianying draft when Kdenlive isn't installed and
-  Jianying is. Considered: Shotcut (also MLT, weaker subtitle styling), OpenShot (slow on long
+- **The MP4 is the default and the only required output.** Most people only want a file to post and
+  never open a project; the agent asks whether they want one to adjust by hand and passes
+  `--project kdenlive` if so. (Before 2026-12 the default was project + MP4, and `--no-draft` gave
+  an MP4 only; it is still accepted and does nothing.)
+- **Kdenlive is the one editor project.** It is open source (GPL-3; jianjian only writes a file for
+  it, so its MIT license is unaffected) and its project format is plain MLT XML: no encryption, no
+  reverse-engineered library, and nothing that breaks when the app updates. Considered: Shotcut (also MLT, weaker subtitle styling), OpenShot (slow on long
   timelines), OpenCut (being rewritten, no project file or API yet), OpenFilm (an HTML motion-graphics
   tool, not frame-exact for hundreds of cuts).
 - **Written as Kdenlive document version 1.1** (Kdenlive 23.04 to 26.08), modelled on Kdenlive's own
   test projects: a bin, one sequence tractor with A1 / V1 / V2, and the project tractor. Each keep
   range is a picture clip on V1 and a sound clip on A1 grouped as an `AVSplit`, like a clip Kdenlive
-  splits itself; frame positions use the same keep ranges as the draft and the MP4.
+  splits itself; frame positions use the same keep ranges as the MP4.
 - **Subtitles are the MP4's .ass file**, copied to `<project>.kdenlive.ass`, the name Kdenlive
   reads for a project's subtitle track; an `avfilter.subtitles` filter on the sequence makes
   Kdenlive load it and lets melt draw it. The bilingual lines keep their inline styles and the
@@ -29,10 +31,6 @@ were tried and failed.
   the rounding never adds up.
 - **Only fade-outs at joins, one frame long.** MLT applies volume per frame, so a fade-in would
   silence each clip's first frame (33 ms of speech); a fade-out ramps down within the last frame.
-- **Agents ask: just an MP4, or a project to adjust in an editor?** Many people only want a file to
-  post and never open the project (a Jianying draft also lands in their draft list). The CLI default
-  stays project + MP4; the agent asks before a new video unless the user already said, and passes
-  `--no-draft` for an MP4 only.
 - **A new project per run, never an overwrite,** in the output folder (`_2`, `_3` on a name clash):
   the user may have edited the previous one.
 - **Checked by re-reading it** (`validate.check_project`: clip positions, lengths and in points
@@ -43,25 +41,15 @@ were tried and failed.
   cursor code with or without a project; 25.12.2 (Qt 6.10) opens the generated projects. `doctor`
   warns.
 
-## Jianying drafts (`--editor jianying`, or when Kdenlive isn't installed)
+## Jianying drafts (removed 2026-12)
 
-- **Only new drafts, never edits.** Jianying 6+ encrypts `draft_info.json` /
-  `draft_meta_info.json` when it saves a draft. jianjian writes a fresh plaintext draft (plus a copy
-  as `draft_content.json` for older builds) and never reads or edits an existing one. To change an
-  edit, run jianjian again and get a new draft.
-- **Draft library: [pyJianYingDraft](https://github.com/GuanYixuan/pyJianYingDraft)** (Apache-2.0),
-  vendored unmodified in `vendor/` at the commit in `vendor/pyJianYingDraft/UPSTREAM_COMMIT`. Other
-  projects considered: jianying-editor-skill (MIT; a wrapper around a modified pyJianYingDraft,
-  export Windows-only), jianying-headless (non-commercial license, pinned to Jianying 11.4.x,
-  needs macOS 26+), jianying-auto (needs a separate server, exports by scripting Cmd+E).
-- **One bilingual subtitle track.** Chinese and English used to be two text tracks pinned about
-  75 px apart. Jianying grows a text box both up and down from its centre, so lines collided as
-  soon as one wrapped. Now each subtitle is one text box: a Chinese line and an English line, each
-  with its own style range. Jianying lays them out, so they cannot overlap.
-- **A name clash renames the draft only when installing.** With `--no-install` the staging copy
-  keeps the requested name (renaming it there made a later manual copy pick up a stale folder).
-- **Export from inside Jianying is not automated.** No reliable way on macOS / Jianying 11.5; the
-  FFmpeg render is the automated MP4.
+- **Jianying (剪映专业版) drafts were removed.** jianjian wrote new plaintext drafts with a vendored
+  copy of pyJianYingDraft. Jianying encrypts a draft once it saves it, the format is undocumented,
+  any Jianying update could break it, export couldn't be automated on macOS, and the draft had to
+  be kept in step with the MP4 and the Kdenlive project in every feature (cuts, inserts,
+  animations, speed). The MP4 covers what people used it for; anyone who wants Jianying's music
+  or stickers can drop the MP4 into Jianying. The pitfalls learned are kept in README → Pitfalls →
+  History; the code is in the git history before this change.
 
 ## Transcription (faster-whisper)
 
@@ -123,7 +111,7 @@ were tried and failed.
   next pause. Spans over 0.6 s now count only where speech was detected, with 80 ms of air; one
   with no detected speech stays whole. On a 55-minute test this removed 30 s of dead air and
   no real words.
-- **Cuts are snapped to the frame grid** (1/fps), and the draft, the render and the subtitles all
+- **Cuts are snapped to the frame grid** (1/fps), and the Kdenlive project, the render and the subtitles all
   use the same keep ranges, so nothing drifts over hundreds of cuts.
 - **Presets come from common tools.** Mubert Cast defaults to pauses over 0.5 s shortened to 0.3 s;
   FireCut suggests 750 ms with 250 + 250 ms padding; AutoCut calls 0.3–0.5 s ideal for YouTube;
@@ -145,7 +133,7 @@ were tried and failed.
   bounds on the frame grid) come first, then the whole edit. The default repeats the hook at its
   original place (a teaser, the usual cold open; the user chose this default); `--hook-mode move`
   removes it there. Every stage reads the same reordered list, split into source-ordered runs
-  (`cuts.source_runs`): the draft and the checks already worked clip by clip; the subtitle and
+  (`cuts.source_runs`): the Kdenlive project and the checks already worked clip by clip; the subtitle and
   card mapping (`TimeMap`) maps a line into every run that plays it, so a teaser line appears
   twice; the audio is streamed once per run; and FFmpeg gets one input per run, joined with
   `concat`. A single `select` keeps frames in source order and can't jump back, and a `split`
@@ -167,7 +155,7 @@ were tried and failed.
   carry meaning ("I like this song", "so important", "I don't think so"); they are listed for
   review. Review also catches "repeats" that are really two speakers echoing each other.
 - **Cuts never reach into neighbouring words** and are snapped inward to the frame grid. Every cut
-  gets a short audio fade (6 ms in the MP4, 10 ms in the draft) so cuts inside speech don't click.
+  gets a short audio fade (6 ms in the MP4) so cuts inside speech don't click.
 - **Subtitles follow the cut.** Removed repeats, discourse words and restarts also leave the
   English subtitle text; reviewed translations that may now say too much are flagged.
 - `tools/verify_words.py` re-transcribes an edit and reports real words cut and fillers left.
@@ -184,7 +172,7 @@ were tried and failed.
   ("re-, re-, uh, remember") are only suggested ("the, there" can be two words).
 - **B-roll markers** flag requests to show something ("put the clip here") in `report.md`.
 - **Inserted clips (`--insert AT=CLIP`)** are converted once (`inserts.py`) and then treated as a
-  second source: a keep range carries `media` (0 = the recording, n = clip n), so the draft, the
+  second source: a keep range carries `media` (0 = the recording, n = clip n), so the Kdenlive project, the
   render (one input per run), the audio and the checks need no special case. The clip is slowed by
   `--speed` when converted, so the global speed-up plays it at its normal speed: a film scene isn't
   sped up with the talk. It is scaled to fit and padded (a crop would cut off the film's subtitles), and
@@ -204,12 +192,12 @@ were tried and failed.
   the page as `window.jianjian` (beats, words, duration) before its scripts run, so a page never
   holds an edit-dependent time and a re-edit only re-renders it.
 - **A transparent overlay, not an insert.** The talk keeps playing; the clip (ProRes 4444 with alpha,
-  the size of the video) goes on an `animations` video track above the recording in the draft,
+  the size of the video) goes on an `animations` video track above the recording in the Kdenlive project,
   under the text tracks, and is overlaid in the MP4 before the subtitles are burned in. One
   animation at a time: an earlier one ends where the next starts.
-- **Clips live in `<out>/animations/`** because the draft points at them, named by a hash of the page
+- **Clips live in `<out>/animations/`** because a Kdenlive project points at them, named by a hash of the page
   as rendered (timing included) and its `assets/`: a rerun reuses an unchanged clip, and a changed
-  one gets a new file instead of replacing the clip an earlier draft uses. They are large
+  one gets a new file instead of replacing the clip an earlier project uses. They are large
   (ProRes 4444: about 140 MB per 30 s at 1080p).
 
 ## Clips and highlights (`jianjian clips`)
@@ -250,7 +238,7 @@ were tried and failed.
 - **An ffmpeg with libass is preferred.** Homebrew's ffmpeg 8+ has no libass, so subtitles could
   not be burned in; imageio-ffmpeg's bundled build has libass and VideoToolbox.
 - **`--speed`** scales the whole edit after the frame-exact cut (video `setpts`, audio `atempo`,
-  pitch kept); in the draft each clip gets the speed and `change_pitch` stays off; subtitle and
+  pitch kept); subtitle and
   card times are divided by the speed.
 
 - **HDR is tone-mapped to SDR, not passed through.** Platforms and players handle HLG and Dolby

@@ -1,6 +1,7 @@
-"""jianjian — podcast -> Kdenlive / Jianying pipeline.
+"""jianjian — local video editing: pauses out, bilingual subtitles in, an MP4 out.
 
-    jianjian edit VIDEO [options]     full job: pauses, bilingual subtitles, Kdenlive project, MP4
+    jianjian edit VIDEO [options]     full job: pauses, bilingual subtitles, MP4 (+ Kdenlive project on request)
+    jianjian rerun OUT_FOLDER         repeat an edit from its job.json
     jianjian clips VIDEO NAME=A-B ... cut a finished video into clips (series parts, highlights)
     jianjian doctor                   check the environment
 """
@@ -45,15 +46,6 @@ def _parse_glossary(path: str) -> dict:
     return out
 
 
-def _map_path(p: str, maps) -> str:
-    """Translate a local path to the path Jianying will see (only needed when running in a VM)."""
-    for m in maps or []:
-        frm, to = m.split("=", 1)
-        if p.startswith(frm):
-            return to + p[len(frm):]
-    return p
-
-
 def _seconds(t: str) -> float:
     """"312.4", "5:12.4" or "1:05:12.4" -> seconds."""
     v = 0.0
@@ -88,23 +80,6 @@ def parse_insert(text: str):
     if not os.path.isfile(path):
         raise argparse.ArgumentTypeError(f"clip not found: {path}")
     return t, path
-
-
-def _pick_editor(choice: str, drafts_root: str = "") -> str:
-    """--editor auto: a Kdenlive project, or a Jianying draft when only Jianying is installed."""
-    if choice != "auto":
-        return choice
-    from . import draft as jd
-    from .kdenlive import find_app
-    if find_app():
-        return "kdenlive"
-    try:
-        jd.find_drafts_root(drafts_root)
-    except FileNotFoundError:
-        log("NOTE: Kdenlive isn't installed; writing a Kdenlive project anyway (brew install --cask kdenlive)")
-        return "kdenlive"
-    log("NOTE: Kdenlive isn't installed but Jianying is; making a Jianying draft (--editor kdenlive to override)")
-    return "jianying"
 
 
 def _pick_mt_model(arg: str) -> str:
@@ -421,49 +396,23 @@ def cmd_edit(a) -> int:
     report["subtitles"] = {"lines": len(tl_cues), "zh": sum(1 for c in tl_cues if c.zh),
                            "en": sum(1 for c in tl_cues if c.en)}
 
-    # 7. editor project: Kdenlive (default), or a Jianying draft
-    editor = "" if a.no_draft else _pick_editor(a.editor, a.drafts_root)
-    if editor == "kdenlive":
+    # 7. editor project (only on request: --project kdenlive)
+    if a.no_draft:
+        log("NOTE: --no-draft is no longer needed: jianjian makes only the MP4 unless you add --project kdenlive")
+    if a.project == "kdenlive":
         from . import kdenlive as kd
         from .validate import check_project
-        name = kd.free_name(out, a.draft_name or f"{stem}_auto_{time.strftime('%m%d-%H%M')}")
+        if not kd.find_app():
+            log("NOTE: Kdenlive isn't installed; writing the project anyway (brew install --cask kdenlive)")
+        name = kd.free_name(out, a.project_name or f"{stem}_auto_{time.strftime('%m%d-%H%M')}")
         project = kd.build_project(
-            out, name, info, _map_path(src, a.path_map), keeps, a.fps, ass_path=ass_path if order or cards else "",
-            speed=a.speed, inserts=[(_map_path(p, a.path_map), m) for p, m in insert_media],
-            animations=[(_map_path(m, a.path_map), i, f0, f1) for m, i, f0, f1 in anims])
+            out, name, info, src, keeps, a.fps, ass_path=ass_path if order or cards else "",
+            speed=a.speed, inserts=list(insert_media), animations=list(anims))
         chk = check_project(project, keeps, a.fps, speed=a.speed,
                             local_media=[src] + [p for p, _ in insert_media] + [m for m, *_ in anims],
                             animations=len(anims), subtitles=bool(order or cards))
         report["kdenlive"] = {"name": name, "file": project, "check": chk}
         log(f"Kdenlive project check: {'OK' if chk['ok'] else 'PROBLEMS: ' + '; '.join(chk['problems'])}")
-    from . import draft as jd
-    from .validate import check_draft
-    if editor == "jianying":
-        name = a.draft_name or f"{stem}_auto_{time.strftime('%m%d-%H%M')}"
-        try:
-            root = jd.find_drafts_root(a.drafts_root)
-        except FileNotFoundError as e:
-            root = ""
-            log(f"WARNING: {e}; the draft will only be written to the output folder")
-        if root and not a.no_install:  # rename on a clash only when we will install next to it
-            base, n = name, 2
-            while os.path.exists(os.path.join(root, name)):
-                name, n = f"{base}_{n}", n + 1
-        staging = os.path.join(out, "jianying_draft")
-        rec_media, rec_root = _map_path(src, a.path_map), _map_path(root or staging, a.path_map)
-        rec_inserts = [(_map_path(p, a.path_map), m) for p, m in insert_media]
-        staged = jd.build_draft(staging, name, info, rec_media, keeps, tl_cues, a.fps,
-                                final_root=rec_root, tracks=order, cards=cards, speed=a.speed, inserts=rec_inserts,
-                                animations=[(_map_path(m, a.path_map), i, f0, f1) for m, i, f0, f1 in anims])
-        chk = check_draft(staged, keeps, a.fps, rec_media, local_media=src, speed=a.speed,
-                          insert_paths=[p for p, _ in rec_inserts],
-                          animations=[_map_path(m, a.path_map) for m, *_ in anims])
-        report["draft"] = {"name": name, "staged": staged, "check": chk}
-        log(f"draft check: {'OK' if chk['ok'] else 'PROBLEMS: ' + '; '.join(chk['problems'])}")
-        if root and chk["ok"] and not a.no_install:
-            report["draft"]["installed"] = jd.install_draft(staged, root)
-        elif root and not chk["ok"]:
-            log("draft NOT installed into Jianying because validation failed")
 
     # 8. MP4 render
     if not a.no_render:
@@ -506,8 +455,7 @@ def cmd_edit(a) -> int:
     write_json(os.path.join(out, "report.json"), report)
     _write_report_md(os.path.join(out, "report.md"), report)
     log(f"done in {fmt_dur(report['total_seconds'])}. Report: {os.path.join(out, 'report.md')}")
-    ok = report.get("draft", {}).get("check", {}).get("ok", True) and \
-        report.get("kdenlive", {}).get("check", {}).get("ok", True) and \
+    ok = report.get("kdenlive", {}).get("check", {}).get("ok", True) and \
         report.get("render", {}).get("check", {}).get("ok", True)
     return 0 if ok else 2
 
@@ -671,12 +619,6 @@ def _write_report_md(path: str, r: dict) -> None:
                   f"`{os.path.basename(k['file'])}.ass`)",
                   f"- Check: {'OK' if k['check']['ok'] else k['check']['problems']}",
                   f"- Tracks: " + ", ".join(f"{t['type']}:{t['name']} ({t['segments']})" for t in k["check"]["tracks"])]
-    d = r.get("draft")
-    if d:
-        lines += ["", "## Jianying draft", f"- Name: **{d['name']}**",
-                  f"- Installed at: `{d.get('installed', 'not installed')}`",
-                  f"- Check: {'OK' if d['check']['ok'] else d['check']['problems']}",
-                  f"- Tracks: " + ", ".join(f"{t['type']}:{t['name']} ({t['segments']})" for t in d["check"]["tracks"])]
     v = r.get("render")
     if v:
         ck = v["check"]
@@ -781,12 +723,7 @@ def cmd_doctor(a) -> int:
         if warn:
             print(f"  WARNING: {warn}")
     else:
-        print("Kdenlive: not installed (brew install --cask kdenlive); --editor auto falls back to Jianying")
-    from .draft import find_drafts_root
-    try:
-        print(f"Jianying drafts folder: {find_drafts_root(a.drafts_root)}")
-    except FileNotFoundError as e:
-        print(f"Jianying drafts folder: {e}")
+        print("Kdenlive: not installed (optional: only --project kdenlive needs it; brew install --cask kdenlive)")
     free = shutil.disk_usage(os.path.expanduser("~")).free / 1024 ** 3
     print(f"free disk: {free:.0f} GB")
     print(f"translation model for this machine: {_pick_mt_model('auto')}")
@@ -834,14 +771,11 @@ def main(argv=None) -> int:
                                         "each html is a HyperFrames composition, see skill/SKILL.md")
     s.add_argument("--max-chars", type=float, default=20.0, help="max Chinese characters per subtitle line")
     s.add_argument("--redo-asr", action="store_true", help="ignore cached VAD/transcript")
-    j = e.add_argument_group("editor project (Kdenlive or Jianying)")
-    j.add_argument("--editor", choices=["auto", "kdenlive", "jianying"], default="auto",
-                   help="auto (default): a Kdenlive project, or a Jianying draft if only Jianying is installed")
-    j.add_argument("--draft-name", help="name of the Kdenlive project / Jianying draft")
-    j.add_argument("--drafts-root", default="", help="Jianying drafts folder")
-    j.add_argument("--no-draft", action="store_true", help="no editor project, only the MP4")
-    j.add_argument("--no-install", action="store_true", help="build the draft but don't copy it into Jianying")
-    j.add_argument("--path-map", action="append", default=[], help=argparse.SUPPRESS)
+    j = e.add_argument_group("editor project (optional)")
+    j.add_argument("--project", choices=["none", "kdenlive"], default="none",
+                   help="also write a project to adjust the edit in a video editor (default: none, only the MP4)")
+    j.add_argument("--project-name", "--draft-name", dest="project_name", help="name of the Kdenlive project")
+    j.add_argument("--no-draft", action="store_true", help=argparse.SUPPRESS)  # the default now; kept for old scripts
     r = e.add_argument_group("export")
     r.add_argument("--no-render", action="store_true")
     r.add_argument("--no-burn", dest="burn", action="store_false", help="don't burn subtitles into the MP4")
@@ -872,7 +806,6 @@ def main(argv=None) -> int:
     c.set_defaults(func=cmd_clips)
 
     d = sub.add_parser("doctor", help="check the environment")
-    d.add_argument("--drafts-root", default="")
     d.set_defaults(func=cmd_doctor)
 
     rr = sub.add_parser("rerun", help="run an edit again with the arguments it used (from its job.json)")

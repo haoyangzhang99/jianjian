@@ -1,7 +1,7 @@
 """Pause detection -> keep ranges, and mapping between source and edited timelines.
 
 All public times are in seconds. Keep-range boundaries are snapped to a frame grid
-(1/fps) so that the Jianying timeline, the FFmpeg render and the subtitles share exactly
+(1/fps) so that the Kdenlive timeline, the FFmpeg render and the subtitles share exactly
 the same edit and nothing drifts over a long episode.
 """
 from __future__ import annotations

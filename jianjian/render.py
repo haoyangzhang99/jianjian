@@ -1,4 +1,4 @@
-"""Render the same edit straight from the source with FFmpeg (no Jianying needed).
+"""Render the same edit straight from the source with FFmpeg (no video editor needed).
 
 Sync strategy: video is resampled to a constant `fps` and cut with `select`; the audio is cut in
 Python (build_audio) at 48 kHz, where one video frame is exactly 48000/fps samples. Every
@@ -156,6 +156,8 @@ def render(src: str, out_path: str, keeps: Sequence[KeepRange], info: MediaInfo,
     if AUDIO_SR % fps:
         raise ValueError(f"fps {fps} must divide {AUDIO_SR} (use 24, 25, 30, 48, 50 or 60)")
     work = os.path.dirname(os.path.abspath(out_path))
+    # ffmpeg runs in the MP4's folder and names the .ass relatively (no escaping of a full path in
+    # the subtitles filter), so its filter script stays here too
     # One input per source-ordered run: a cold open (--hook) jumps back in the source, which a
     # single select can't do. Later runs are opened with a fast seek near their start (PTS put
     # back so the frame grid and select times stay in source time) and joined with concat.
