@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-time setup for jianjian on an Apple Silicon Mac. Safe to re-run.
 # - creates a private Python environment in ./.venv (nothing installed system-wide)
-# - installs faster-whisper, mlx-lm, opencc, imageio-ffmpeg
+# - installs faster-whisper, mlx-lm, opencc, imageio-ffmpeg, and jianjian itself (editable)
 # - downloads the Whisper and translation models into the Hugging Face cache (~/.cache/huggingface)
 # - links the agent skill into ~/.agents/skills, ~/.codex/skills and ~/.claude/skills (if those exist)
 # - links the `jianjian` command into ~/.local/bin
@@ -44,6 +44,8 @@ fi
 "$VENV/bin/python" -m pip install -q --upgrade pip 2>/dev/null || true
 if command -v uv >/dev/null 2>&1; then PIP=(uv pip install --python "$VENV/bin/python"); else PIP=("$VENV/bin/python" -m pip install); fi
 "${PIP[@]}" -q -r "$HERE/requirements.txt"
+# jianjian itself, editable: the command runs this folder's code, so a `git pull` needs no reinstall
+"${PIP[@]}" -q --no-deps -e "$HERE"
 "$VENV/bin/python" -c "import faster_whisper, mlx_lm, opencc; print('packages OK: faster-whisper', faster_whisper.__version__)"
 
 say "Downloading models (cached; skipped if already present)"

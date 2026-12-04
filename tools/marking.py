@@ -6,13 +6,10 @@ and `jianjian talk diff`).
 """
 import argparse
 import json
-import os
 import re
 import shutil
-import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from jianjian.talk import clock, diff, lines_from_words, render_transcript  # noqa: E402
+from jianjian.talk import clock, diff, lines_from_words, render_transcript
 
 
 def main():

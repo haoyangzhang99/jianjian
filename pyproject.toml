@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jianjian"
+dynamic = ["version"]
+description = "Local video editing for an AI agent: cut pauses and fillers, Chinese + English subtitles, explainer visuals, MP4 out"
+readme = "README.md"
+license = {file = "LICENSE"}
+requires-python = ">=3.10,<3.14"
+# the same pins as requirements.txt (setup.sh installs from both)
+dependencies = [
+    "faster-whisper==1.2.1",
+    "av<17",  # faster-whisper 1.2.1 passes metadata_errors=, removed in PyAV 19
+    "mlx-lm>=0.21; sys_platform == 'darwin' and platform_machine == 'arm64'",  # translation, Apple Silicon only
+    "opencc-python-reimplemented==0.1.7",
+    "imageio-ffmpeg>=0.5",
+    "numpy",
+    "huggingface_hub",
+    "jieba==0.42.1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+jianjian = "jianjian.cli:main"
+
+[tool.setuptools]
+packages = ["jianjian"]
+
+[tool.setuptools.dynamic]
+version = {attr = "jianjian.__version__"}
+
+[tool.setuptools.package-data]
+jianjian = ["templates/*.js", "templates/*/*.html", "templates/*/*.css", "templates/*/assets/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

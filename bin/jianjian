@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
-# Launcher: runs the pipeline inside its private Python environment.
+# Launcher: runs jianjian from its private Python environment (setup.sh installs it there, editable).
 SRC="$0"; while [[ -L "$SRC" ]]; do SRC="$(readlink "$SRC")"; done
 HERE="$(cd "$(dirname "$SRC")/.." && pwd)"
-if [[ ! -x "$HERE/.venv/bin/python" ]]; then
-  echo "jianjian is not set up yet. Run:  bash \"$HERE/setup.sh\"" >&2; exit 1
+if [[ ! -x "$HERE/.venv/bin/jianjian" ]]; then
+  if [[ -x "$HERE/.venv/bin/python" ]]; then
+    echo "jianjian needs one more setup step since it became an installed package. Run:  bash \"$HERE/setup.sh\"" >&2
+  else
+    echo "jianjian is not set up yet. Run:  bash \"$HERE/setup.sh\"" >&2
+  fi
+  exit 1
 fi
-export PYTHONPATH="$HERE${PYTHONPATH:+:$PYTHONPATH}"
-exec "$HERE/.venv/bin/python" -m jianjian "$@"
+exec "$HERE/.venv/bin/jianjian" "$@"

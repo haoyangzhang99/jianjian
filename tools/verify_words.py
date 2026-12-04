@@ -13,11 +13,9 @@ import difflib
 import glob
 import json
 import os
-import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from jianjian import asr  # noqa: E402
-from jianjian.fillers import HESITATIONS, norm  # noqa: E402
+from jianjian import asr
+from jianjian.fillers import HESITATIONS, norm
 
 
 def main():

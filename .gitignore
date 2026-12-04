@@ -22,3 +22,8 @@ test_output/
 # local notes (personal / per-machine; never commit)
 STATUS.md
 *.local.md
+
+# packaging
+build/
+dist/
+*.egg-info/
