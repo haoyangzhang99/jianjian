@@ -92,7 +92,7 @@ Output goes to `<video folder>/<name>_edit/`:
 
 | File | What |
 |---|---|
-| `report.md` / `report.json` | What was done, plus the validation and sync checks |
+| `report.md` / `report.json` | What was done, the validation and sync checks, and the places to listen to first |
 | `<name>_edited.mp4` | Finished video with burned-in subtitles. An earlier MP4 is never overwritten: the next run writes `_edited_2.mp4`, then `_3` … (`report.md` names the one it made) |
 | `job.json` | The run's arguments and input files; `jianjian rerun <folder>` repeats it |
 | `brief.json` | The answers, the settings they lead to, the stops for review, the confirmation sheet (from `jianjian brief`) |
@@ -184,7 +184,10 @@ an agent can do for you (see `skill/SKILL.md`):
 2. With `--cut-fillers`: review `fillers_review.md`, set `"cut"` in `fillers.json` (fillers and
    the suggested content cuts), rerun with `--fillers fillers.json`. Optionally run `.venv/bin/python tools/verify_words.py <out>` to confirm
    no real words were cut.
-3. Watch the result and listen to the cuts.
+3. Watch the result, starting with the places under **"Listen to these first"** at the end of
+   `report.md`: content cuts, cut edges still in sound, the joins around inserted clips and the
+   cold open, plus what the automatic checks found (a word a pause cut took out, a scrap under
+   0.8 s next to a content cut, speech without a subtitle). Times are in the exported video.
 
 **Your editing style.** After you accept a video, the agent offers to note the choices you made
 (pace, what you cut, subtitle style, how you like to review) in `editing-style.local.md` in this
@@ -673,6 +676,12 @@ choice. **Add new pitfalls here as you find them.**
   (`contextlib.redirect_stdout(sys.stderr)` around the work).
 
 **Before the edit (intake and brief)**
+
+- **Merging the base of a stacked pull request with `--delete-branch` closed the PR on top.** The
+  brief PR targeted the EditJob branch; deleting that branch on merge closed it instead of moving
+  it to `main`, and a closed PR's base can't be changed. Retarget the upper PR to `main` *before*
+  merging the lower one (or merge without deleting the branch), else open a new PR from the same
+  branch.
 
 - **A planning tool's platform list said "long-form" for a vertical Short.** Its list for a phone
   talk was `x, youtube, tiktok, instagram`; read literally, YouTube made it "both" and the brief

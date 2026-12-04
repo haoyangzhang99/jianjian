@@ -45,6 +45,27 @@ def _loudness_line(v: dict) -> str:
     return s
 
 
+def _listen_lines(v) -> list:
+    """The places to listen to first (review.py), in the edit's time."""
+    if not v:
+        return []
+    from .review import MAX_POINTS, clock
+    pts = v["listen"]
+    out = ["", "## Listen to these first", ""]
+    if not pts:
+        return out + ["Nothing stood out: no content cuts, inserted clips or cut edges in sound, and every "
+                      "stretch of speech has a subtitle. Watch it through once."]
+    out += ["Times are in the exported video. Most likely to sound wrong first.", ""]
+    out += [f"- **{clock(p['t'])}** — {p['why']}" for p in pts[:MAX_POINTS]]
+    if len(pts) > MAX_POINTS:
+        out.append(f"- … and {len(pts) - MAX_POINTS} more in report.json (`review.listen`)")
+    checks = [f"pause cuts that took out a transcript word: {len(v['eaten_words'])}",
+              f"scraps under 0.8 s next to a content cut: {len(v['short_leftovers'])}",
+              f"speech without subtitles: {len(v['uncovered_speech'])} stretch(es)"]
+    out += ["", "Checks: " + "; ".join(checks) + "."]
+    return out
+
+
 def write_report_md(path: str, r: dict) -> None:
     c, m = r.get("cuts", {}), r.get("media", {})
     lines = [f"# Edit report — {os.path.basename(r['input'])}", "",
@@ -92,6 +113,7 @@ def write_report_md(path: str, r: dict) -> None:
     t = r.get("translation")
     if t:
         lines.append(f"- Translation: {json.dumps(t, ensure_ascii=False)}")
+    lines += _listen_lines(r.get("review"))
     k = r.get("kdenlive")
     if k:
         lines += ["", "## Kdenlive project", f"- File: `{k['file']}` (open it in Kdenlive; subtitles in "

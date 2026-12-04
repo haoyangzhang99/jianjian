@@ -158,6 +158,15 @@ mapped to SDR, a phone's rotation, the loudness, and any "speech the whole-file 
 (jianjian has already transcribed those stretches on their own; if words are still missing there,
 ask them to listen). For short-video platforms, also give the hook / value / roadmap times (§0b). Exit code 2 means a validation check failed — say which, don't claim success.
 
+**Where to listen first.** `report.md` ends with "Listen to these first": the moments most likely
+to sound wrong, in the exported video's time (m:ss.s), most important first: a word a pause cut
+took out, a scrap of under 0.8 s left next to a content cut, content cuts, cut edges still in
+sound, the joins around inserted clips and after a cold open, and speech without a subtitle. At
+the brief's `final` checkpoint, give the user this list (translated into their language) with the
+MP4 and ask them to listen to those places first; a beginner doesn't know which of a few hundred
+cuts to check. Fix what they hear (a reviewed `fillers.json`, a transcript patch, `--cues`) before
+calling the video done. An empty list still means: watch it through once.
+
 ## 4. Review filler words (with --cut-fillers)
 
 uh/um and stutter repeats are cut automatically; like / so / you know / I mean / 那个 / 就是 are only
