@@ -144,9 +144,50 @@ def _merge_fragments(groups, cs, units, scale):
     return res
 
 
+def _word_starts(ws: Sequence[dict]) -> set:
+    """Indexes into ws where a word begins (Chinese words found with jieba): Whisper gives Chinese
+    one character at a time, and a line shouldn't end in the middle of 经济."""
+    text = "".join(w["w"] for w in ws)
+    if cjk_ratio(text) < 0.3:
+        return set(range(len(ws) + 1))
+    from .translate import _tokens
+    bounds, pos = {0, len(text)}, 0
+    for t in _tokens(text, "zh"):
+        pos += len(t)
+        bounds.add(pos)
+    out, pos = {0}, 0
+    for i, w in enumerate(ws):
+        pos += len(w["w"])
+        if pos in bounds:
+            out.add(i + 1)
+    return out
+
+
+LEANS_ON_NEXT = set("是的在和就把被对让给跟与也都还又要很最")   # a Chinese line shouldn't end on these
+LEANS_ON_PREV = set("的了吗呢吧着过")                         # nor start with these
+
+
+def _best_break(ws: Sequence[dict], units, min_units: float) -> int:
+    """Where to end a line that has grown too long (ws ends with the word that didn't fit): after
+    punctuation or at the longest pause, never inside a word, and not leaving a stub of a line."""
+    starts = _word_starts(ws)
+    best, score = len(ws) - 1, -1.0
+    for i in range(1, len(ws)):
+        if i not in starts or units(ws[:i]) < min_units:
+            continue
+        tail = ws[i - 1]["w"].strip()
+        sc = max(0.0, ws[i]["s"] - ws[i - 1]["e"]) + (1.0 if _ends_sentence(tail) else 0.6 if tail.endswith(WEAK_END) else 0.0)
+        if tail[-1:] in LEANS_ON_NEXT or ws[i]["w"].strip()[:1] in LEANS_ON_PREV:
+            sc -= 0.3   # "什么是 / 美的问题", "经历了经济 / 的腾飞"
+        if sc >= score:   # ties go to the later place: a fuller first line
+            best, score = i, sc
+    return best
+
+
 def build_cues(words: Sequence[dict], cs: CueSettings = CueSettings()) -> List[Cue]:
     groups: List[List[dict]] = []
     cur: List[dict] = []
+    soft = min(cs.soft_units, 0.7 * cs.max_units)   # short lines (vertical video) break at commas sooner
 
     def units(ws):
         return visual_units("".join(w["w"] for w in ws).strip())
@@ -161,16 +202,20 @@ def build_cues(words: Sequence[dict], cs: CueSettings = CueSettings()) -> List[C
             gap = w["s"] - cur[-1]["e"]
             too_long = units(cur + [w]) > cs.max_units * scale(cur + [w])
             too_slow = w["e"] - cur[0]["s"] > cs.max_dur
-            if gap > cs.max_gap or too_long or too_slow:
+            if gap > cs.max_gap or too_slow:
                 groups.append(cur)
                 cur = []
+            elif too_long:
+                k = _best_break(cur + [w], units, 0.25 * cs.max_units * scale(cur))
+                groups.append(cur[:k])
+                cur = cur[k:]
         cur.append(w)
         tail = w["w"].strip()
         u = units(cur)
         if _ends_sentence(tail) and u >= 4:
             groups.append(cur)
             cur = []
-        elif tail.endswith(WEAK_END) and u >= cs.soft_units * scale(cur):
+        elif tail.endswith(WEAK_END) and u >= soft * scale(cur):
             groups.append(cur)
             cur = []
     if cur:
@@ -258,18 +303,42 @@ def _ass_escape(t: str) -> str:
     return t.replace("\\", "＼").replace("{", "（").replace("}", "）").replace("\n", " ")
 
 
+# Subtitle looks (--sub-style). Sizes are pixels on a 1080-pixel short side; "h" for horizontal video,
+# "v" for vertical. max_chars is the default --max-chars: Chinese characters that fit on one line at
+# that size between the margins, so a line doesn't wrap into three.
+#   outline  white with a thin black outline: neutral, works on most pictures (the default)
+#   box      white on a dark translucent box: for busy or bright pictures, where an outline gets lost
+#   bold     bigger, bold, thick outline: the short-video look, for a phone held at arm's length
+SUB_STYLES = {
+    "outline": {"main": {"h": 54, "v": 54}, "second": {"h": 38, "v": 46}, "bold": 0, "border": 1,
+                "outline": 3, "shadow": 1, "box": "&H64000000", "max_chars": {"h": 20, "v": 16}},
+    "box": {"main": {"h": 50, "v": 52}, "second": {"h": 36, "v": 42}, "bold": 0, "border": 3,
+            "outline": 10, "shadow": 0, "box": "&H50000000", "max_chars": {"h": 20, "v": 15}},
+    "bold": {"main": {"h": 62, "v": 66}, "second": {"h": 40, "v": 48}, "bold": 1, "border": 1,
+             "outline": 5, "shadow": 2, "box": "&H80000000", "max_chars": {"h": 18, "v": 12}},
+}
+
+
+def sub_style_max_chars(style: str, vertical: bool) -> float:
+    return float(SUB_STYLES[style]["max_chars"]["v" if vertical else "h"])
+
+
 def write_ass(path: str, cues: Sequence[Cue], width: int, height: int, font: str,
-              order=("zh", "en"), cards: Sequence[dict] = ()) -> None:
+              order=("zh", "en"), cards: Sequence[dict] = (), style: str = "outline") -> None:
     # Sizes scale with the short side: a 1080x1920 vertical video gets the same type size as a 1920x1080
     # one, not 1.8x (which fit 8 Chinese characters on a line). On a vertical video the lines sit at chest
     # height (bottom edge at about y 1540 of 1920), clear of the caption and buttons that short-video apps
     # draw over the lower part and the right edge.
     k = min(width, height) / 1080.0
     vertical = height > width
-    fs_main, fs_sub = (round(54 * k), round(46 * k)) if vertical else (round(54 * k), round(38 * k))
-    outline = max(2, round(3 * k))
+    st, o = SUB_STYLES[style], "v" if vertical else "h"
+    fs_main, fs_sub = round(st["main"][o] * k), round(st["second"][o] * k)
+    outline = max(2, round(st["outline"] * k))
     margin_v = round(380 * height / 1920) if vertical else round(48 * k)
     margin_l, margin_r = (round(60 * k), round(150 * k)) if vertical else (round(80 * k), round(80 * k))
+    # border 3 is a box behind each line: libass fills it with OutlineColour, and Outline is its padding
+    edge = st["box"] if st["border"] == 3 else "&H00000000"
+    bold = -1 if st["bold"] else 0
     header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {width}
@@ -279,7 +348,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Bi,{font},{fs_main},&H00FFFFFF,&H000000FF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,{outline},1,2,{margin_l},{margin_r},{margin_v},1
+Style: Bi,{font},{fs_main},&H00FFFFFF,&H000000FF,{edge},{st["box"]},{bold},0,0,0,100,100,0,0,{st["border"]},{outline},{st["shadow"]},2,{margin_l},{margin_r},{margin_v},1
 Style: Card,{font},{round(34*k)},&H00FFFFFF,&H000000FF,&H60000000,&H60000000,0,0,0,0,100,100,0,0,3,{round(14*k)},0,9,{round(60*k)},{round(60*k)},{round(60*k)},1
 
 [Events]

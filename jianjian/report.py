@@ -85,7 +85,9 @@ def write_report_md(path: str, r: dict) -> None:
              *_gap_lines(r.get("transcript", {}).get("gaps")),
              *_patch_lines(r.get("transcript", {})),
              f"- Subtitles: {r.get('subtitles', {}).get('lines')} lines "
-             f"(zh {r.get('subtitles', {}).get('zh')}, en {r.get('subtitles', {}).get('en')})"]
+             f"(zh {r.get('subtitles', {}).get('zh')}, en {r.get('subtitles', {}).get('en')}"
+             + (f"; style {r['subtitles']['style']}, up to {r['subtitles']['max_chars']:g} characters a line"
+                if r.get("subtitles", {}).get("style") and r["subtitles"].get("max_chars") else "") + ")"]
     e = c.get("edges")
     if e:
         lines.append(f"- Cut edges in audible sound: {e['edges_in_sound']} (before moving them to quiet points: "

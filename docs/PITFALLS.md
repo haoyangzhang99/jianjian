@@ -166,6 +166,12 @@ belong to.
 
 ## Subtitles and translation
 
+- **Shorter lines split words in half.** Making vertical lines fit (12–16 characters instead of 20)
+  turned "经历了经济" into "…之后,经 / 历了…": the line ended wherever the limit fell, and Whisper's
+  Chinese words are single characters with no pause between them. A too-long line now ends at the
+  best place inside it (punctuation, a pause, a jieba word boundary, not after 是/的). Look at
+  the lines of every new style or length on a real recording before calling it done.
+
 - **Translating several lines per request let the model shift text into the neighbouring line.**
   Translate one sentence at a time and split it back over its lines.
 - **Subtitle text must follow the final edit, not an earlier one.** When someone edits the video

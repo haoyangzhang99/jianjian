@@ -142,6 +142,8 @@ ideal for YouTube, auto-editor keeps 0.2 s each side, and Chinese 口播 guidanc
 | `--speed 1.05` | 1.0 | Play the whole edit faster, voice pitch kept. 1.05× is barely noticeable, 1.1× feels brisk, and above about 1.15× speech sounds rushed. |
 | `--lang auto\|zh\|en` | auto | `auto` detects the language per segment, which suits mixed Chinese/English speakers |
 | `--subs bi\|zh\|en\|none` | bi | Which subtitle languages to create |
+| `--sub-style outline\|box\|bold` | outline | Subtitle look: white with a thin outline; on a dark box (bright or busy pictures); bigger and bold (short videos) |
+| `--max-chars N` | by style | Chinese characters per subtitle line (default: what fits the style and orientation, e.g. 20 horizontal, 16 vertical) |
 | `--glossary FILE` | | Term list for the translator, as `源词 = target` lines or JSON |
 | `--cues FILE` | | Use a reviewed `cues.json` (fixed text and translations) |
 | `--translations FILE` | | Import fixed or better translations (`{"id": "text"}`) |
@@ -317,7 +319,7 @@ topic before changing that part, and add what you run into.
 | Kdenlive crashes at startup | On macOS 27, install [Kdenlive 25.12.2](https://download.kde.org/Attic/kdenlive/25.12/macOS/) instead of 26.x (`jianjian doctor` warns). Kdenlive's first run also shows a Quick Setup dialog: click Start Editing. |
 | Media offline in Kdenlive | The source video was moved or renamed. Put it back, or rerun jianjian. |
 | Model download fails or is slow | Setup is resumable, so re-run it. In mainland China, `export HF_ENDPOINT=https://hf-mirror.com` first. |
-| Subtitles too long | `--max-chars 16` for shorter lines |
+| Subtitles too long | `--max-chars 12` for shorter lines (or `--sub-style` for another size) |
 | Cuts feel too aggressive | A gentler preset (`podcast`, `interview`), or raise `--keep-pause` |
 | Wrong language on a section | `--lang zh` for an all-Chinese show, or fix the lines in `cues.json` and rerun with `--cues` |
 | No burned-in subtitles in the MP4 | No ffmpeg with libass was found. jianjian prefers an ffmpeg with libass and falls back to the one bundled with imageio-ffmpeg; Homebrew's ffmpeg 8+ has none. Re-run `setup.sh`, or set `JIANJIAN_FFMPEG` to an ffmpeg with libass. |

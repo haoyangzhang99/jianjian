@@ -418,6 +418,9 @@ class EditJob:
             cues = [Cue(**{k: v for k, v in d.items() if k in Cue.__dataclass_fields__}) for d in read_json(a.cues)]
             log(f"cues: loaded {len(cues)} edited cues from {a.cues}")
         else:
+            if a.max_chars is None:
+                from .subs import sub_style_max_chars
+                a.max_chars = sub_style_max_chars(a.sub_style, self.info.height > self.info.width)
             cues = build_cues(self.tr["words"], CueSettings(max_units=a.max_chars))
         if self.cands:
             # subtitles say what the edit says: cut repeats / discourse words / restarts leave the text
@@ -555,9 +558,10 @@ class EditJob:
             self.report["animations"] = [{"file": m, "start": round(f0 / a.fps, 3), "end": round(f1 / a.fps, 3)}
                                          for m, _i, f0, f1 in self.anims]
         write_ass(self.ass_path, self.tl_cues, info.width, info.height, a.font or default_font(), order=self.order,
-                  cards=self.cards)
+                  cards=self.cards, style=a.sub_style)
         self.report["subtitles"] = {"lines": len(self.tl_cues), "zh": sum(1 for c in self.tl_cues if c.zh),
-                                    "en": sum(1 for c in self.tl_cues if c.en)}
+                                    "en": sum(1 for c in self.tl_cues if c.en),
+                                    "style": a.sub_style, "max_chars": a.max_chars}
 
     def project(self) -> None:
         """The editor project, only on request (--project kdenlive)."""
