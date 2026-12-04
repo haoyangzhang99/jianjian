@@ -135,6 +135,8 @@ class EditJob:
         self.vw: Optional[list] = None   # verbatim words (with --cut-fillers)
         self.cands: Optional[list] = None  # filler / content candidates
         self.fill_spans: list = []
+        self.content_spans: list = []  # the approved content cuts among fill_spans
+        self.loud = None            # edges.Loudness of the source (when pauses are cut)
         self.protect: list = []     # words no cut may reach into
         self.cs: Optional[CutSettings] = None
         self.preset = ""
@@ -283,6 +285,7 @@ class EditJob:
         write_json(self.path("fillers.json"), fl.describe(cands, vw))
         fl.write_review_md(self.path("fillers_review.md"), cands, vw)
         self.fill_spans = fl.spans(cands, vw, a.fps, audio=self.audio)
+        self.content_spans = fl.spans([c for c in cands if c["kind"] == "content" and c["cut"]], vw, a.fps)
         gone = fl.cut_word_indices(cands)
         self.protect += [w for i, w in enumerate(vw) if i not in gone]
         kinds = {}
@@ -315,7 +318,7 @@ class EditJob:
             _speech, cuts, keeps = plan(self.vad, self.protect, info.duration, cs, self.fill_spans)
             # keep every cut out of audible sound: edges move to quiet points (see edges.py)
             from .edges import Loudness, edges_in_sound, refine_cuts
-            loud = Loudness(self.audio)
+            loud = self.loud = Loudness(self.audio)
             before = edges_in_sound(cuts, loud)
             cuts, est = refine_cuts(cuts, self.fill_spans, loud, a.fps)
             keeps = keep_ranges_from_cuts(cuts, info.duration, a.fps)
@@ -492,6 +495,31 @@ class EditJob:
         self.ass_path = self.path(f"{stem}.bilingual.ass")
         self.order = tuple(t for t in ("zh", "en") if t in tracks)
 
+    def review(self) -> None:
+        """Where to listen first, and the checks that used to be done by ear (review.py)."""
+        from . import review as rv
+        a = self.a
+        eaten = rv.eaten_words(self.tr["words"], self.cuts, self.fill_spans) if self.cuts else []
+        left = rv.short_leftovers(self.keeps, self.content_spans)
+        bare = rv.uncovered_speech(self.vad, self.tmap, a.speed, [(c.tl_start, c.tl_end) for c in self.tl_cues]) \
+            if self.tracks else []
+        pts = rv.listen_points(tmap=self.tmap, speed=a.speed, keeps=self.keeps, cuts=self.cuts,
+                               content=self.content_spans, loud=self.loud,
+                               hook_seconds=self.report.get("hook", {}).get("seconds"),
+                               eaten=eaten, leftovers=left, uncovered=bare)
+        self.report["review"] = {
+            "listen": pts, "eaten_words": eaten,
+            "short_leftovers": [{"t": round(k.tl_start / a.speed, 2), "seconds": round(k.dur, 2)} for k in left],
+            "uncovered_speech": [list(x) for x in bare]}
+        if eaten:
+            log(f"CHECK: pause cuts took out {len(eaten)} transcript words: "
+                + ", ".join(f"{w['word']!r} at {w['start']}s" for w in eaten[:5]))
+        if left:
+            log(f"CHECK: {len(left)} scraps under {rv.SHORT_LEFTOVER}s left next to content cuts")
+        if bare:
+            log(f"CHECK: {len(bare)} stretches of speech without subtitles, {sum(b - x for x, b in bare):.0f}s")
+        log(f"listen first: {len(pts)} places (report.md)")
+
     def overlays(self) -> None:
         """Explainer cards and animations, then the .ass file that carries the subtitles and cards."""
         a, info = self.a, self.info
@@ -601,7 +629,7 @@ class EditJob:
             report.get("render", {}).get("check", {}).get("ok", True)
         return 0 if ok else 2
 
-    STAGES = ("probe", "transcribe", "fillers", "cut", "subtitles", "overlays", "project", "render")
+    STAGES = ("probe", "transcribe", "fillers", "cut", "subtitles", "review", "overlays", "project", "render")
 
     def run(self) -> int:
         self.start()

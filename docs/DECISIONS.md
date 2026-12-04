@@ -20,6 +20,12 @@ were tried and failed.
   (what will be done, what won't, what the user has to do, roughly how long) that the agent passes
   on word for word; `brief --confirm` records the yes, and `edit` refuses an unconfirmed brief.
   Without a brief, `edit` needs explicit settings, as before, so reruns and scripts keep working.
+- **"Listen to these first" instead of "listen to the cuts".** A 15-minute conversation has a few
+  hundred cuts; a beginner listens to none or all. review.py ranks the moments likely to sound
+  wrong (a word a pause cut took out, a scrap under 0.8 s next to a content cut, content cuts,
+  edges still in sound, joins around inserts and the cold open, speech without subtitles), merges
+  those within a second of each other and gives them in the exported video's time. The three
+  checks replace what used to be done by ear or with a one-off script.
 - **Checkpoints are part of the brief:** each video type lists where the job stops for the user
   (the marked transcript, the content cuts, a style choice, a sample, the subtitles, the result),
   and report.md repeats them.
