@@ -67,6 +67,7 @@ jianjian brief ~/Videos/episode.mp4 --answers answers.json   # settings + a conf
 jianjian brief --confirm ~/Videos/episode_edit     # after you've read the sheet
 jianjian edit ~/Videos/episode.mp4                 # takes its settings from the confirmed brief
 jianjian edit ~/Videos/episode.mp4 --preset conversation --cut-fillers --speed 1.05   # or set them yourself
+jianjian frames ~/Videos/episode_edit/episode_edited.mp4 0:12 1:03 --count 6   # stills in one image
 jianjian doctor                                    # check the environment
 ```
 
@@ -148,7 +149,7 @@ ideal for YouTube, auto-editor keeps 0.2 s each side, and Chinese 口播 guidanc
 | `--project-name NAME` | `<name>_auto_<date>` | Name of the Kdenlive project |
 | `--no-render` | | Skip the MP4 (e.g. only subtitles, or only the project) |
 | `--no-burn` / `--soft-subs` | | Don't burn in subtitles / also add selectable subtitle tracks |
-| `--fps 30` | 30 | Timeline frame rate; every cut is snapped to this frame grid |
+| `--fps N` | the source's | Timeline frame rate (24, 25, 30, 48, 50 or 60; the source's rate rounded, 30 for anything unusual); every cut is snapped to this frame grid |
 
 Re-runs are fast: the VAD and transcripts are cached in `work/`, so changing pause settings,
 subtitles, fillers or cards doesn't re-transcribe. The cache records the source file's size and

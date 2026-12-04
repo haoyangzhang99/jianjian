@@ -143,6 +143,10 @@ were tried and failed.
   next pause. Spans over 0.6 s now count only where speech was detected, with 80 ms of air; one
   with no detected speech stays whole. On a 55-minute test this removed 30 s of dead air and
   no real words.
+- **The frame rate follows the source** (rounded: 29.97 → 30, 59.94 → 60; 30 for anything that
+  isn't a standard rate). It used to be 30 always, which turned a 60-fps phone talk into 30 fps
+  and made a visuals render at 60 disagree with the edit by one frame per cut. A rerun of an older
+  job without `--fps` now gets the source's rate.
 - **Cuts are snapped to the frame grid** (1/fps), and the Kdenlive project, the render and the subtitles all
   use the same keep ranges, so nothing drifts over hundreds of cuts.
 - **Presets come from common tools.** Mubert Cast defaults to pauses over 0.5 s shortened to 0.3 s;

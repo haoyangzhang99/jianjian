@@ -34,8 +34,7 @@ the project (move, resize or delete it there) and is overlaid in the MP4 under t
 5. Rerun with `--animations animations.json`. Rendered clips are cached in `<out>/animations/` (a
    Kdenlive project uses those files, so keep the folder); only changed pages are rendered again,
    into new files, so older projects keep theirs. Delete clips no project uses any more (about 140 MB per 30 s). Check the
-   MP4 at each animation, and look at one frame before showing the user (`ffmpeg -ss T -i <mp4>
-   -frames:v 1 frame.png`).
+   MP4 at each animation, and look at one frame before showing the user (`JIANJIAN frames <mp4> T`).
 6. **Vertical talk with a brief:** if a production brief lists the cues, follow its anchors, but
    look at the frame first: on a 9:16 head-and-shoulders shot the only empty space is a band above
    the head (about y 150–640). Before building many cues, ask which layout the user wants: aids in
@@ -43,6 +42,7 @@ the project (move, resize or delete it there) and is overlaid in the MP4 under t
    speaker in a small window ([small-window.md](small-window.md)), which suits knowledge videos on Douyin. If they point to a
    reference video they can't share as a link, ask for a screen recording.
 7. **QA:** for every cue, take frames at its start, at each beat + 0.45 s, at its middle and its
-   last frame; tile them into contact sheets (`ffmpeg ... -vf tile=4x3`) and look at all of them.
+   last frame; put them on contact sheets (`JIANJIAN frames <mp4> T1 T2 … --cols 4`, each still
+   labelled with its time) and look at all of them.
    Typical faults: a label hidden under a bubble, a highlight that arrives at the end of the cue,
    labels overlapping while cards move. Fix, rerender, look again.

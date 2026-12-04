@@ -224,6 +224,10 @@ class EditJob:
     def probe(self) -> None:
         from .media import probe
         info = self.info = probe(self.src)
+        if self.a.fps is None:
+            from .media import output_fps
+            self.a.fps = output_fps(info.fps)
+            log(f"frame rate: {self.a.fps} fps (the source's; --fps to change)")
         write_json(os.path.join(self.work, "media.json"), info.to_dict())
         log(f"media: {fmt_dur(info.duration)}, {info.width}x{info.height} @ {info.fps:.2f} fps, "
             f"audio={'yes' if info.has_audio else 'NO'}"

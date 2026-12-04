@@ -85,3 +85,21 @@ def test_assemble_takes_drops_a_leftover_rotation_tag(tmp_path):
                   {"src": "source", "s": 2.0, "e": 3.0, "gain_db": 0.0}], src, out, 30)
     got = probe(out)
     assert (got.width, got.height, got.rotation) == (180, 320, 0)
+
+
+def test_edit_frame_rate_follows_the_source():
+    from jianjian.media import output_fps
+    assert [output_fps(x) for x in (29.97, 30.0, 59.94, 60.0, 25.0, 23.976, 15.0, 120.0)] == [30, 30, 60, 60, 25, 24, 30, 30]
+
+
+def test_frames_makes_one_labelled_sheet(tmp_path):
+    from jianjian.frames import contact_sheet, even_times
+    src = str(tmp_path / "v.mp4")
+    run("-f", "lavfi", "-i", "testsrc=size=320x180:rate=30:duration=4", "-c:v", "libx264", "-pix_fmt", "yuv420p", src)
+    assert even_times(4.0, 4) == [0.5, 1.5, 2.5, 3.5]
+    out = str(tmp_path / "sheet.jpg")
+    r = contact_sheet(src, [0.5, 1.5, 3.0], out, width=160, cols=2)
+    got = probe(out)
+    assert (got.width, got.height) == (320, 180) and r["rows"] == 2
+    with pytest.raises(ValueError):
+        contact_sheet(src, [9.0], out)
