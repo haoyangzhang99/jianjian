@@ -275,6 +275,41 @@ def cmd_frames(a) -> int:
     return 0
 
 
+def cmd_visuals(a) -> int:
+    """Explainer visuals around a finished cut, as one HyperFrames page (visuals.py)."""
+    from . import visuals as vz
+    from .job import unique_path
+    try:
+        if a.vis_cmd == "new":
+            edit = os.path.abspath(os.path.expanduser(a.edit))
+            project = os.path.abspath(a.dir) if a.dir else edit.rstrip("/") + "_visuals"
+            r = vz.new_project(edit, project, a.template, a.subs)
+            print(f"{r['orientation']} visuals project: {project}\n"
+                  f"Write scenes in {project}/scenes/ (examples: scenes/00_examples.html), then:\n"
+                  f"jianjian visuals build {shlex.quote(project)} --until 30")
+            return 0
+        project = os.path.abspath(a.dir)
+        if not os.path.isfile(os.path.join(project, "visuals.json")):
+            die(f"{project} isn't a visuals project (no visuals.json): start with `jianjian visuals new <edit folder>`")
+        r = vz.build_page(project, a.until)
+        for w in r["warnings"]:
+            log(f"WARNING: {w}")
+        if a.vis_cmd == "build" and a.no_assets:
+            pass
+        else:
+            vz.cut_assets(project, r["edit"], r["dur"], r["size"])
+        print(f"{len(r['scenes'])} scenes, {r['subtitles']} subtitles, {r['chapters']} chapters; "
+              f"{r['dur']:.2f}s of {r['total']:.2f}s -> {r['page']}")
+        if a.vis_cmd == "render":
+            out = os.path.abspath(a.out) if a.out else unique_path(
+                os.path.join(project, ("sample" if a.until else "visuals") + ".mp4"))
+            vz.render(project, out, r["edit"]["fps"])
+            print(f"wrote {out}\ncheck it: jianjian frames {shlex.quote(out)} --count 6")
+        return 0
+    except vz.VisualsError as e:
+        die(str(e))
+
+
 def cmd_clips(a) -> int:
     """Cut a finished video into clips (series parts or highlights); see jianjian/clips.py."""
     from . import clips
@@ -450,6 +485,24 @@ def main(argv=None) -> int:
     fr.add_argument("--width", type=int, default=480, help="width of each still (default 480)")
     fr.add_argument("--cols", type=int, help="stills per row (default up to 4)")
     fr.set_defaults(func=cmd_frames)
+
+    vs = sub.add_parser("visuals", help="explainer visuals around a finished cut (HyperFrames)")
+    vss = vs.add_subparsers(dest="vis_cmd", required=True)
+    v1 = vss.add_parser("new", help="start a visuals project from a jianjian edit folder")
+    v1.add_argument("edit", help="the edit's output folder (made with --no-burn)")
+    v1.add_argument("--dir", help="project folder (default: <edit folder>_visuals)")
+    v1.add_argument("--template", default="plain", help="template name or folder (default: plain)")
+    v1.add_argument("--subs", choices=["zh", "en", "bi", "none"], default="zh", help="subtitles drawn on the page")
+    for name, hlp in (("build", "write hf/index.html (and the speaker and sound assets)"),
+                      ("render", "build, then render the MP4 with HyperFrames")):
+        v = vss.add_parser(name, help=hlp)
+        v.add_argument("dir", help="the visuals project folder")
+        v.add_argument("--until", type=float, help="only the first N seconds (a sample)")
+        if name == "build":
+            v.add_argument("--no-assets", action="store_true", help="only the page, keep the cut assets")
+        else:
+            v.add_argument("-o", "--out", help="output MP4 (default: sample.mp4 / visuals.mp4, a new name if it exists)")
+    vs.set_defaults(func=cmd_visuals)
 
     tk = sub.add_parser("talk", help="a scripted solo talk: transcript to mark, plan, assemble, verify")
     ts = tk.add_subparsers(dest="talk_cmd", required=True)

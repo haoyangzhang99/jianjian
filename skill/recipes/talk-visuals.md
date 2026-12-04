@@ -12,7 +12,8 @@ timed to the final cut, and every recut means re-timing them.
    - **the speaker in a small window** (the visuals fill the screen; suits knowledge videos):
      [../reference/small-window.md](../reference/small-window.md).
    If the user has a template of their own (a skill or a folder), use it; otherwise start from
-   `skill/animations/steps.html`.
+   `skill/animations/steps.html` (over the talk) or `jianjian visuals new` with the `plain`
+   template (small window).
 3. **Checkpoint `style`:** render three stills of one scene in different looks and let them
    choose (`JIANJIAN frames` puts stills side by side with their times). Don't build the whole video before this.
 4. **Checkpoint `sample`:** render 10–30 s of the real video with the chosen look and wait for
@@ -20,4 +21,4 @@ timed to the final cut, and every recut means re-timing them.
 5. **Build the rest**, then the subtitles (checkpoint `subtitles`,
    [../reference/subtitles-review.md](../reference/subtitles-review.md)) and the result with the
    "Listen to these first" list (checkpoint `final`, [../SKILL.md](../SKILL.md) §3). With the small
-   window, speed up the approved render 1.2× as the very last step for a short video.
+   window, cut a short video with `--speed 1.2` in step 1, so the page is built on its final timing.
