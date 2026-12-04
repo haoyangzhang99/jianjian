@@ -75,3 +75,63 @@ def test_sixteen_chinese_characters_render_on_one_line_in_a_vertical_video(tmp_p
     assert rows, "no subtitle drawn"
     assert rows[-1] - rows[0] < 90       # one line of ~50 px type, not two
     assert 1450 < rows[-1] < 1560        # at chest height
+
+
+def test_each_subtitle_style_fits_its_default_line_length(tmp_path):
+    from jianjian.subs import SUB_STYLES, sub_style_max_chars, write_ass
+    for name, st in SUB_STYLES.items():
+        for w, h in ((1920, 1080), (1080, 1920)):
+            write_ass(str(tmp_path / "s.ass"), [], w, h, "PingFang SC", style=name)
+            got = _style(tmp_path / "s.ass")
+            pad = 2 * st["outline"] if st["border"] == 3 else 0
+            assert sub_style_max_chars(name, h > w) * got["size"] + pad <= w - got["margin_l"] - got["margin_r"], (name, w)
+    assert sub_style_max_chars("outline", False) == 20 and sub_style_max_chars("bold", True) < sub_style_max_chars("outline", True)
+
+
+def test_box_and_bold_styles_set_the_border_and_weight(tmp_path):
+    from jianjian.subs import write_ass
+    write_ass(str(tmp_path / "b.ass"), [], 1080, 1920, "PingFang SC", style="box")
+    f = [x for x in open(tmp_path / "b.ass", encoding="utf-8") if x.startswith("Style: Bi,")][0].split(",")
+    assert f[15] == "3" and f[5] == "&H50000000"          # a box behind each line, filled with OutlineColour
+    write_ass(str(tmp_path / "d.ass"), [], 1080, 1920, "PingFang SC", style="bold")
+    f = [x for x in open(tmp_path / "d.ass", encoding="utf-8") if x.startswith("Style: Bi,")][0].split(",")
+    assert f[7] == "-1" and int(f[2]) == 66 and f[15] == "1"
+
+
+def _chars(text, t0=0.0, step=0.15, pauses=()):
+    out, t = [], t0
+    for i, ch in enumerate(text):
+        if i in pauses:
+            t += 0.3
+        out.append({"w": ch, "s": round(t, 2), "e": round(t + step, 2)})
+        t += step
+    return out
+
+
+def test_short_lines_break_between_words_not_inside_them():
+    from jianjian.subs import CueSettings, build_cues
+    # Whisper gives Chinese one character at a time with no pause between: the old hard break cut 经|济
+    words = _chars("然后我们改革开放之后经历了经济的腾飞吃饱穿暖自然之后就要解决什么是美的问题")
+    cues = build_cues(words, CueSettings(max_units=12))
+    texts = [c.text for c in cues]
+    assert "".join(texts) == "".join(w["w"] for w in words)
+    for a, b in zip(texts, texts[1:]):
+        assert (a[-1], b[0]) not in {("经", "济"), ("改", "革"), ("解", "决"), ("腾", "飞"), ("问", "题")}, texts
+        assert a[-1] not in "是的就" and b[0] not in "的了", texts
+    assert all(len(t) <= 12 for t in texts)
+
+
+def test_a_long_line_breaks_at_the_pause():
+    from jianjian.subs import CueSettings, build_cues
+    words = _chars("我们今天来聊一聊为什么早上起床这么难", pauses=(8,))   # a pause after 聊一聊
+    assert [c.text for c in build_cues(words, CueSettings(max_units=12))][0] == "我们今天来聊一聊"
+
+
+def test_english_first_bilingual_subtitles(tmp_path):
+    from jianjian.subs import Cue, write_ass, write_srt
+    c = Cue(1, 0.0, 2.0, "zh", "早上好", "Good morning", 0.0, 2.0)
+    write_srt(str(tmp_path / "b.srt"), [c], "bi", order=("en", "zh"))
+    assert open(tmp_path / "b.srt", encoding="utf-8").read().split("\n")[2:4] == ["Good morning", "早上好"]
+    write_ass(str(tmp_path / "b.ass"), [c], 1080, 1920, "PingFang SC", order=("en", "zh"))
+    line = [x for x in open(tmp_path / "b.ass", encoding="utf-8") if x.startswith("Dialogue")][0]
+    assert line.rstrip().endswith("Good morning\\N{\\fs46\\c&H00E6E6E6&}早上好")

@@ -280,6 +280,13 @@ were tried and failed.
   the same 54-px first line as a 1920x1080 one (16 Chinese characters fit), with the bottom edge near
   y 1540 and a 150-px right margin: short-video apps draw the caption over the lower fifth and their
   buttons down the right edge.
+- **Three subtitle looks, not a style editor** (`--sub-style outline | box | bold`): neutral, readable
+  on busy pictures, and the big short-video look. Each sets the sizes for horizontal and vertical
+  video and how many Chinese characters a line holds there, so a vertical line never wraps into
+  three; anything finer is the Kdenlive project or the user's own template.
+- **A line that grows too long ends between words**: after punctuation or at the longest pause,
+  never inside a jieba word, and not on a word that leans on the next (是, 的, 就 …). Whisper gives
+  Chinese one character at a time, often with no pause between, so a plain length limit split 经|济.
 
 ## Render (FFmpeg)
 
