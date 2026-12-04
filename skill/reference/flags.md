@@ -13,6 +13,7 @@
 | bilingual subtitles (default) | `--subs bi` |
 | Chinese only / English only / no subtitles | `--subs zh` / `--subs en` / `--subs none` |
 | subtitle look / 字幕样式 | `--sub-style outline` (default: white, thin outline), `box` (on a dark box, for bright or busy pictures), `bold` (bigger and bold, the short-video look). Line length follows the style and the orientation; show the user stills (`jianjian frames`) when they are choosing |
+| English on top (the larger line) / 英文在上 | `--sub-order en` |
 | shorter subtitle lines | `--max-chars 12` (default: what fits, e.g. 20 horizontal, 16 vertical) |
 | the podcast is all Chinese (more accurate) | `--lang zh` (default `auto` handles mixed zh/en speakers) |
 | don't burn subtitles into the MP4 | `--no-burn` (add `--soft-subs` for selectable tracks) |

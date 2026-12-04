@@ -270,8 +270,8 @@ def _srt_ts(t: float) -> str:
     return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
 
 
-def write_srt(path: str, cues: Sequence[Cue], which: str, timeline: bool = True) -> int:
-    """which: 'zh' | 'en' | 'bi' | 'src'"""
+def write_srt(path: str, cues: Sequence[Cue], which: str, timeline: bool = True, order=("zh", "en")) -> int:
+    """which: 'zh' | 'en' | 'bi' | 'src'; order: which language comes first in 'bi'"""
     n = 0
     with open(path, "w", encoding="utf-8") as f:
         for c in cues:
@@ -282,7 +282,7 @@ def write_srt(path: str, cues: Sequence[Cue], which: str, timeline: bool = True)
             elif which == "src":
                 txt = c.text
             else:
-                txt = "\n".join(x for x in (c.zh, c.en) if x)
+                txt = "\n".join(x for x in (c.zh if o == "zh" else c.en for o in order) if x)
             if not txt:
                 continue
             a, b = (c.tl_start, c.tl_end) if timeline else (c.start, c.end)

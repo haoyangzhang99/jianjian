@@ -143,6 +143,7 @@ ideal for YouTube, auto-editor keeps 0.2 s each side, and Chinese 口播 guidanc
 | `--lang auto\|zh\|en` | auto | `auto` detects the language per segment, which suits mixed Chinese/English speakers |
 | `--subs bi\|zh\|en\|none` | bi | Which subtitle languages to create |
 | `--sub-style outline\|box\|bold` | outline | Subtitle look: white with a thin outline; on a dark box (bright or busy pictures); bigger and bold (short videos) |
+| `--sub-order zh\|en` | zh | Bilingual subtitles: which language is the first, larger line |
 | `--max-chars N` | by style | Chinese characters per subtitle line (default: what fits the style and orientation, e.g. 20 horizontal, 16 vertical) |
 | `--glossary FILE` | | Term list for the translator, as `源词 = target` lines or JSON |
 | `--cues FILE` | | Use a reviewed `cues.json` (fixed text and translations) |

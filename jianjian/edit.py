@@ -496,11 +496,12 @@ class EditJob:
         stem = self.stem
         write_srt(self.path(f"{stem}.zh.srt"), tl_cues, "zh")
         write_srt(self.path(f"{stem}.en.srt"), tl_cues, "en")
-        write_srt(self.path(f"{stem}.bilingual.srt"), tl_cues, "bi")
-        write_srt(self.path(f"{stem}.original-timeline.srt"), cues, "bi", timeline=False)
+        first = ("en", "zh") if a.sub_order == "en" else ("zh", "en")
+        write_srt(self.path(f"{stem}.bilingual.srt"), tl_cues, "bi", order=first)
+        write_srt(self.path(f"{stem}.original-timeline.srt"), cues, "bi", timeline=False, order=first)
         self.tl_cues = tl_cues
         self.ass_path = self.path(f"{stem}.bilingual.ass")
-        self.order = tuple(t for t in ("zh", "en") if t in tracks)
+        self.order = tuple(t for t in first if t in tracks)
 
     def review(self) -> None:
         """Where to listen first, and the checks that used to be done by ear (review.py)."""

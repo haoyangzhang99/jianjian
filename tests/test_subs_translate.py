@@ -125,3 +125,13 @@ def test_a_long_line_breaks_at_the_pause():
     from jianjian.subs import CueSettings, build_cues
     words = _chars("我们今天来聊一聊为什么早上起床这么难", pauses=(8,))   # a pause after 聊一聊
     assert [c.text for c in build_cues(words, CueSettings(max_units=12))][0] == "我们今天来聊一聊"
+
+
+def test_english_first_bilingual_subtitles(tmp_path):
+    from jianjian.subs import Cue, write_ass, write_srt
+    c = Cue(1, 0.0, 2.0, "zh", "早上好", "Good morning", 0.0, 2.0)
+    write_srt(str(tmp_path / "b.srt"), [c], "bi", order=("en", "zh"))
+    assert open(tmp_path / "b.srt", encoding="utf-8").read().split("\n")[2:4] == ["Good morning", "早上好"]
+    write_ass(str(tmp_path / "b.ass"), [c], 1080, 1920, "PingFang SC", order=("en", "zh"))
+    line = [x for x in open(tmp_path / "b.ass", encoding="utf-8") if x.startswith("Dialogue")][0]
+    assert line.rstrip().endswith("Good morning\\N{\\fs46\\c&H00E6E6E6&}早上好")

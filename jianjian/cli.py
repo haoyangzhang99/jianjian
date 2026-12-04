@@ -423,6 +423,8 @@ def main(argv=None) -> int:
     s.add_argument("--sub-style", choices=["outline", "box", "bold"], default="outline",
                    help="subtitle look: outline (white, thin outline; default), box (on a dark box, for busy "
                         "pictures), bold (bigger and bold, the short-video look)")
+    s.add_argument("--sub-order", choices=["zh", "en"], default="zh",
+                   help="bilingual subtitles: which language is the first, larger line (default zh)")
     s.add_argument("--max-chars", type=float, default=None,
                    help="max Chinese characters per subtitle line (default: what fits the style and orientation, "
                         "e.g. 20 horizontal, 16 vertical)")
