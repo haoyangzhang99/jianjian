@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from jianjian import cli
+from jianjian.edit import load_transcript
 from jianjian.job import apply_patch, changed, fingerprint, unique_path
 
 
@@ -61,7 +62,7 @@ class FakeASR:
 def run(asr, src, work, patch=(), redo=False):
     a = SimpleNamespace(whisper_model="m", lang="auto", redo_asr=redo)
     audio = np.zeros(int(os.path.getsize(src)) * 160, dtype=np.float32)  # length follows the file
-    return cli._transcript(asr, audio, [], a, str(work), str(src), fingerprint(str(src)), list(patch), verbatim=False)
+    return load_transcript(asr, audio, [], a, str(work), str(src), fingerprint(str(src)), list(patch), verbatim=False)
 
 
 def test_transcript_cache_is_redone_for_a_different_source_with_the_same_name(tmp_path):

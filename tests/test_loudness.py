@@ -9,7 +9,7 @@ FF = find_ffmpeg()
 
 
 def test_loudness_target_defaults_to_minus_14_for_shorts_only():
-    from jianjian.cli import _loudness_target
+    from jianjian.edit import loudness_target as _loudness_target
     assert _loudness_target("auto", "shorts") == -14.0
     assert _loudness_target("auto", "podcast") is None
     assert _loudness_target("off", "shorts") is None
