@@ -59,6 +59,8 @@ def write_report_md(path: str, r: dict) -> None:
              f"keep_pause={c.get('settings', {}).get('keep_pause')}s",
              f"- Transcript: language={r.get('transcript', {}).get('language')}, "
              f"model={r.get('transcript', {}).get('model')}, words={r.get('transcript', {}).get('words')}",
+             *([f"- Brief: {r['brief']['recipe']} (`{r['brief']['file']}`); stops for the user: "
+                f"{', '.join(c['id'] for c in r['brief']['checkpoints'])}"] if r.get("brief") else []),
              *_gap_lines(r.get("transcript", {}).get("gaps")),
              *_patch_lines(r.get("transcript", {})),
              f"- Subtitles: {r.get('subtitles', {}).get('lines')} lines "

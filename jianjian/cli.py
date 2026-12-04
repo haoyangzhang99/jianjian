@@ -8,10 +8,13 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import platform
+import shlex
 import shutil
 import sys
+import time
 
 from . import __version__
 from .cuts import PRESET_ALIASES, PRESETS, preset_table
@@ -60,6 +63,61 @@ def cmd_edit(a) -> int:
     """jianjian edit: see jianjian/edit.py."""
     from .edit import EditJob
     return EditJob(a).run()
+
+
+def cmd_intake(a) -> int:
+    """Facts about the videos and the questions still open, as JSON for the agent."""
+    from .brief import intake
+    for v in a.videos:
+        if not os.path.isfile(v):
+            die(f"not found: {v}")
+    import contextlib
+    with contextlib.redirect_stdout(sys.stderr):  # progress lines to stderr: stdout is the JSON
+        res = intake(a.videos, a.answers, detect=not a.no_detect)
+    print(json.dumps(res, ensure_ascii=False, indent=1))
+    return 0
+
+
+def cmd_brief(a) -> int:
+    """Answers -> brief.json + the confirmation sheet; --confirm records the user's OK."""
+    from .brief import facts, known_answers, make_brief, normalize_answers
+    from .util import write_json
+    if a.confirm:
+        path = os.path.abspath(os.path.expanduser(a.confirm))
+        if os.path.isdir(path):
+            path = os.path.join(path, "brief.json")
+        if not os.path.isfile(path):
+            die(f"no brief at {path}")
+        b = read_json(path)
+        b["confirmed"] = time.strftime("%Y-%m-%d %H:%M:%S")
+        write_json(path, b)
+        print(f"confirmed: {path}")
+        return 0
+    if not a.videos:
+        die("give the videos (and --answers), or --confirm BRIEF")
+    for v in a.videos:
+        if not os.path.isfile(v):
+            die(f"not found: {v}")
+    f = facts(a.videos, detect=False)
+    answers = known_answers(a.known or f.get("answers_file"), f["orientation"])
+    if a.answers:
+        answers.update(normalize_answers(read_json(a.answers), f["orientation"]))
+    if a.language:
+        f["language"] = a.language
+    stem = os.path.splitext(os.path.basename(a.videos[0]))[0]
+    out = os.path.abspath(os.path.expanduser(a.out or os.path.join(os.path.dirname(os.path.abspath(a.videos[0])),
+                                                                   f"{stem}_edit")))
+    try:
+        b = make_brief(a.videos, answers, f, out, lang=a.ui_lang)
+    except ValueError as e:
+        die(f"brief: {e}")
+    os.makedirs(out, exist_ok=True)
+    path = os.path.join(out, "brief.json")
+    write_json(path, b)
+    print(b["sheet"][a.ui_lang])
+    print(f"\n# brief: {path}\n# after the user's OK:\njianjian brief --confirm {shlex.quote(path)}")
+    print("\n".join(b["commands"]))
+    return 0
 
 
 def cmd_rerun(a) -> int:
@@ -164,6 +222,8 @@ def main(argv=None) -> int:
     e = sub.add_parser("edit", help="edit a podcast recording")
     e.add_argument("input")
     e.add_argument("--out", help="output folder (default: <video folder>/<name>_edit)")
+    e.add_argument("--brief", help="a confirmed brief.json to take the settings from (default: the one in the "
+                                   "output folder, used when no --preset is given)")
     g = e.add_argument_group("pauses")
     g.add_argument("--preset", choices=list(PRESETS) + list(PRESET_ALIASES), default=None,
                    help="required (no default): " + ", ".join(PRESETS) + "; see `jianjian presets`")
@@ -234,6 +294,23 @@ def main(argv=None) -> int:
 
     d = sub.add_parser("doctor", help="check the environment")
     d.set_defaults(func=cmd_doctor)
+
+    it = sub.add_parser("intake", help="before an edit: facts about the videos and the questions to ask (JSON)")
+    it.add_argument("videos", nargs="+")
+    it.add_argument("--answers", help="answers already known (JSON), e.g. from a planning tool")
+    it.add_argument("--no-detect", action="store_true", help="don't detect the spoken language (no model load)")
+    it.set_defaults(func=cmd_intake)
+
+    br = sub.add_parser("brief", help="answers -> brief.json and the confirmation sheet; --confirm records the OK")
+    br.add_argument("videos", nargs="*")
+    br.add_argument("--answers", help="the user's answers (JSON: type, platforms, clean, subtitles; optional speed)")
+    br.add_argument("--known", help="answers already known from a planning tool (default: a brief_answers.json "
+                                    "next to the videos)")
+    br.add_argument("--language", choices=["zh", "en", "mixed"], help="spoken language, if intake detected it")
+    br.add_argument("--ui-lang", choices=["zh", "en"], default="zh", help="language of the confirmation sheet")
+    br.add_argument("--out", help="output folder (default: <video folder>/<name>_edit)")
+    br.add_argument("--confirm", metavar="BRIEF", help="record the user's OK on this brief (file or output folder)")
+    br.set_defaults(func=cmd_brief)
 
     rr = sub.add_parser("rerun", help="run an edit again with the arguments it used (from its job.json)")
     rr.add_argument("job", help="the edit's output folder, or its job.json")

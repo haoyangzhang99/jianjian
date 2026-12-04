@@ -156,28 +156,63 @@ class EditJob:
 
     def start(self) -> None:
         a = self.a
-        if not 0.5 <= a.speed <= 2.0:
-            die("--speed must be between 0.5 and 2.0")
-        if not (a.preset or a.no_cut or (a.max_pause and a.keep_pause)):
-            die("choose how tightly to cut pauses — there is no default, the right pace depends on the "
-                "video:\n" + preset_table() + "\nUse --preset NAME, or --max-pause S --keep-pause S, or --no-cut.")
-        a.preset = PRESET_ALIASES.get(a.preset, a.preset)
         self.src = os.path.abspath(os.path.expanduser(a.input))
         if not os.path.isfile(self.src):
             die(f"input not found: {self.src}")
         self.stem = os.path.splitext(os.path.basename(self.src))[0]
         self.out = os.path.abspath(os.path.expanduser(
             a.out or os.path.join(os.path.dirname(self.src), f"{self.stem}_edit")))
+        self.brief = self._load_brief()
+        if not 0.5 <= a.speed <= 2.0:
+            die("--speed must be between 0.5 and 2.0")
+        if not (a.preset or a.no_cut or (a.max_pause and a.keep_pause)):
+            die("choose how tightly to cut pauses — there is no default, the right pace depends on the "
+                "video:\n" + preset_table() + "\nUse --preset NAME, or --max-pause S --keep-pause S, or --no-cut.")
+        a.preset = PRESET_ALIASES.get(a.preset, a.preset)
         self.work = os.path.join(self.out, "work")
         os.makedirs(self.work, exist_ok=True)
         set_log_file(os.path.join(self.work, "run.log"))
         log(f"jianjian {__version__} — job for {self.src}")
         log(f"output folder: {self.out}")
+        if self.brief:
+            log(self._brief_note)
         self.report = {"input": self.src, "output_dir": self.out, "version": __version__, "stages": {}}
+        if self.brief:
+            self.report["brief"] = {"file": self.brief["_path"], "recipe": self.brief["recipe"],
+                                    "checkpoints": self.brief["checkpoints"]}
         self.job = {"job_version": JOB_VERSION, "jianjian": __version__, "cmd": "edit", "cwd": os.getcwd(),
                     "argv": getattr(a, "argv", None), "started": time.strftime("%Y-%m-%d %H:%M:%S"),
                     "inputs": [fingerprint(p) for p in edit_inputs(a) if os.path.isfile(p)]}
         write_json(os.path.join(self.out, "job.json"), self.job)
+
+    def _load_brief(self) -> Optional[dict]:
+        """The confirmed brief (--brief, or brief.json in the output folder). Without one, `edit` needs
+        explicit settings (--preset ...): guessing them is what the brief's questions are for."""
+        from .brief import apply_to_args
+        a = self.a
+        explicit = a.preset or a.no_cut or (a.max_pause and a.keep_pause)
+        path = a.brief or os.path.join(self.out, "brief.json")
+        path = os.path.abspath(os.path.expanduser(path))
+        if not os.path.isfile(path):
+            if a.brief:
+                die(f"--brief: not found: {path}")
+            if not explicit:
+                die("no brief for this video yet. Run `jianjian intake VIDEO` and ask the user its questions, then "
+                    "`jianjian brief VIDEO --answers answers.json` and show them the confirmation sheet; or give the "
+                    "settings yourself:\n" + preset_table() + "\nUse --preset NAME, or --max-pause S --keep-pause S, "
+                    "or --no-cut.")
+            return None
+        if not a.brief and explicit:
+            return None  # explicit settings and no --brief: the flags alone decide
+        b = read_json(path)
+        if not b.get("confirmed"):
+            die(f"{path} isn't confirmed yet: show the user its confirmation sheet, and after their OK run "
+                f"`jianjian brief --confirm {path}`")
+        apply_to_args(b, a)
+        b["_path"] = path
+        print_settings = ", ".join(f"{k}={v}" for k, v in b["settings"].items())
+        self._brief_note = f"brief: {b['recipe']} ({print_settings}), confirmed {b['confirmed']}"
+        return b
 
     def path(self, name: str) -> str:
         return os.path.join(self.out, name)

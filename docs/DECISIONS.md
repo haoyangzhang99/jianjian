@@ -5,6 +5,25 @@ Why jianjian works the way it does. Most entries come from testing the pipeline 
 Read this before "simplifying" something: several obvious-looking alternatives
 were tried and failed.
 
+## Before an edit: four questions, a brief, a confirmation
+
+- **The agent asks about the video, not about parameters.** Beginners can't answer "which pause
+  preset?" or "max pause in seconds?"; they can answer what kind of video it is, where it goes,
+  how clean it should be and which subtitles. `jianjian intake` holds those four questions (with
+  options in Chinese and English, a recommendation and the reason) so every agent asks the same
+  ones, and only the ones the files and a planning tool's `brief_answers.json` leave open.
+  Style, pace and visuals are chosen later, from screenshots or a short sample.
+- **The settings follow from the answers** (`brief.settings`): a short-video talk is `shorts` at
+  1.2× and −14 LUFS, a long-form talk `youtube` at 1.0×, a conversation `conversation` at 1.05×;
+  `clean: fillers` adds `--cut-fillers`. Flags on the command line still win.
+- **Nothing is edited before a yes.** `jianjian brief` writes `brief.json` with a confirmation sheet
+  (what will be done, what won't, what the user has to do, roughly how long) that the agent passes
+  on word for word; `brief --confirm` records the yes, and `edit` refuses an unconfirmed brief.
+  Without a brief, `edit` needs explicit settings, as before, so reruns and scripts keep working.
+- **Checkpoints are part of the brief:** each video type lists where the job stops for the user
+  (the marked transcript, the content cuts, a style choice, a sample, the subtitles, the result),
+  and report.md repeats them.
+
 ## Output: an MP4, and a Kdenlive project on request
 
 - **The MP4 is the default and the only required output.** Most people only want a file to post and
