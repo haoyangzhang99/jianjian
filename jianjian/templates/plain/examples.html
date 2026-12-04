@@ -1,0 +1,78 @@
+<!--
+Example scenes for the "plain" template. This whole file is a comment: nothing here is built.
+Copy a scene into a new file in scenes/ (e.g. scenes/10_intro.html), then change the anchors to
+words the speaker actually says (check the edit's .srt files) and the text to yours. Scenes are
+read in file-name order. The examples are made up: a talk about three habits for a calmer morning.
+
+Anchors: words as spoken ("#2:" = the second time, "+0.3" / "-0.2" = offset, "^" = scene start).
+spk: full (speaker fills the frame), big (speaker in the big window), small (the small corner one).
+Areas: .L beside / under the big window, .F the whole page but the small window.
+
+1. A title card while the speaker stays big
+
+<scene id="title" from="three small habits" spk="big">
+  <div class="L">
+    <div class="kicker" data-at="^+0.1">Morning</div>
+    <div class="h1" data-at="three small habits">三个让早晨<br /><span class="a">更从容</span>的小习惯</div>
+    <div class="p" data-at="none of them take">每个不超过五分钟</div>
+  </div>
+</scene>
+
+2. A list that lights up item by item (data-lit: dim until said)
+
+<scene id="list" from="the first one is" spk="small">
+  <div class="F">
+    <div class="h2" data-at="^">三个习惯</div>
+    <div class="col">
+      <div class="card item" data-at="^+0.2" data-lit="the first one is"><div class="lit"></div><span class="num">1</span><span class="h3">起床先喝一杯水</span></div>
+      <div class="card item" data-at="^+0.3" data-lit="the second one"><div class="lit"></div><span class="num">2</span><span class="h3">十分钟不看手机</span></div>
+      <div class="card item" data-at="^+0.4" data-lit="and finally"><div class="lit"></div><span class="num">3</span><span class="h3">写下今天最重要的一件事</span></div>
+    </div>
+  </div>
+</scene>
+
+3. A blank that the answer fills (data-fill), and a crossed-out wrong idea (data-strike)
+
+<scene id="myth" from="most people think" spk="big">
+  <div class="L">
+    <div class="h2" data-at="^"><span class="rel" data-strike="but that's not true">多睡一会儿<i class="strike"></i></span></div>
+    <div class="h2" data-at="what actually helps" data-fill="a fixed time">真正有用的是：<span class="slot"><i class="bx"></i><span class="a">固定时间起床</span></span></div>
+  </div>
+</scene>
+
+4. A big number, then bars that grow (data-grow; class gx grows sideways)
+
+<scene id="number" from="about twenty minutes" spk="small">
+  <div class="F center">
+    <div class="big-number" data-at="twenty minutes">20 分钟</div>
+    <div class="p" data-at="^+0.6">每天多出来的时间</div>
+    <div class="col" style="width: 900px">
+      <div class="bar grey gx" data-grow="before" style="width: 40%"></div>
+      <div class="bar gx" data-grow="after" style="width: 85%"></div>
+    </div>
+  </div>
+</scene>
+
+5. A line drawn on a chart (data-draw on an svg path with pathLength="1")
+
+<scene id="chart" from="over a month" spk="small">
+  <div class="F center">
+    <svg class="plot" width="1100" height="460" viewBox="0 0 1100 460">
+      <path class="ax" d="M60 20 V400 H1080" />
+      <path pathLength="1" data-draw="it slowly adds up" data-dur="1.4" d="M70 380 C 300 360, 600 260, 1060 60" />
+      <text x="70" y="450">第 1 天</text><text x="920" y="450">第 30 天</text>
+    </svg>
+  </div>
+</scene>
+
+6. Custom animation for one scene: a hook named after the scene id
+
+<scene id="clock" from="set an alarm" spk="big">
+  <div class="L"><div class="h0 a" id="clockText">6:30</div></div>
+</scene>
+<script type="scene">
+  JJ.hooks.clock = (tl, S, el) => {
+    tl.fromTo(el.querySelector("#clockText"), { rotate: -6 }, { rotate: 0, duration: 0.6, ease: "back.out(2)" }, S.s + 0.2);
+  };
+</script>
+-->

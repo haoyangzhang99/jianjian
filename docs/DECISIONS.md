@@ -236,6 +236,21 @@ were tried and failed.
   one gets a new file instead of replacing the clip an earlier project uses. They are large
   (ProRes 4444: about 140 MB per 30 s at 1080p).
 
+## Full-screen visuals (`jianjian visuals`)
+
+- **One page for the whole video**, not clips over the recording: the speaker moves between full
+  frame, a big window and a small one, which an overlay can't do. The page plays the edit's MP4 (made
+  with `--no-burn`) and its sound, and draws its own subtitles from the edit's `.srt`.
+- **Scenes are timed by words, not seconds.** An anchor is a phrase as spoken, found in the
+  transcript and mapped through the cut and the speed, so a re-cut moves the scenes with the words.
+  A missing anchor stops the build and names the scene.
+- **The look is a template folder, the behaviour is shared.** `templates/runtime.js` (speaker states,
+  scene fades, the `data-*` animations, the progress line) goes into every page; a template only
+  has the HTML and CSS. The bundled `plain` template is deliberately neutral; a personal look lives
+  in the user's own folder and is passed with `--template`.
+- **The page is 1920×1080 or 1080×1920 whatever the source**, so a template's sizes in pixels hold
+  for a 4K phone recording too; the speaker video is scaled to the page when it is cut.
+
 ## Clips and highlights (`jianjian clips`)
 
 - **Picking is judgement, cutting is a tool.** Clipping services score moments with opaque models;

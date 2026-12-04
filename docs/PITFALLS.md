@@ -375,6 +375,15 @@ belong to.
   `<name>_edited.mp4`. Now an existing MP4 is kept and the new one is `_edited_2.mp4`, `_3` …;
   `report.md` and `job.json` name the file each run made.
 
+- **A visuals page sized like a 4K source drew everything a third as big.** The template's sizes
+  are pixels on a 1080p page; built at the source's 2160×3840 the text, cards and windows were tiny.
+  The page is now always 1080p (1920×1080 or 1080×1920) and the speaker video is scaled to it.
+- **The speaker's window showed the forehead and cut the chin.** The default face area for vertical
+  video sat too high (a phone held at eye level puts the face in the middle third). Check the first
+  stills for the crop; `focus` in `visuals.json` moves it.
+- **A template's comment broke the build.** Writing an example placeholder (`__X__`) in the
+  template's own comment counted as an unfilled placeholder. Describe placeholders in words.
+
 ## Code
 
 - **An imported function shadowed by a local variable fails only on some runs.** `cmd_edit`

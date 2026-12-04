@@ -1,0 +1,121 @@
+<!doctype html>
+<!-- jianjian "plain" template: a neutral starting point for explainer visuals around a talk.
+     Built by `jianjian visuals build`; don't render this file itself. Works for 16:9 and 9:16.
+     Light grey page, white cards, one blue accent (and orange for "not this"); PingFang SC for
+     Chinese, Avenir Next for Latin. The speaker fills the frame between scenes; a scene shows them
+     in a big or a small window (spk="big|small|full"). Copy this folder to make your own look:
+     keep the placeholders (double underscores around a name) and the ids #spk, #vid, #frame, #progFill. -->
+<html lang="zh" data-resolution="__ORIENT__">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=__W__, height=__H__" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      @font-face { font-family: "PingFang SC"; src: local("PingFang SC"); }
+      @font-face { font-family: "Avenir Next"; src: local("Avenir Next"); }
+      @font-face { font-family: "Noto Sans CJK SC"; src: local("Noto Sans CJK SC"); }
+      :root {
+        --bg: #f4f5f7; --ink: #111827; --dim: rgba(17,24,39,0.56); --faint: rgba(17,24,39,0.14);
+        --accent: #2563eb; --accent-soft: rgba(37,99,235,0.10); --warn: #f97316; --card: #ffffff;
+        --shadow: 0 14px 40px rgba(17,24,39,0.10);
+        --font: "Avenir Next", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: __W__px; height: __H__px; overflow: hidden; background: var(--bg); }
+      #root { position: relative; width: __W__px; height: __H__px; overflow: hidden; font-family: var(--font); color: var(--ink); }
+      .clip { position: absolute; left: 0; top: 0; width: __W__px; height: __H__px; }
+      #bg { background: radial-gradient(120% 80% at 70% 20%, #ffffff 0%, var(--bg) 60%); }
+
+      /* speaker: the video is moved and cropped by the runtime; #frame is the shadow behind it */
+      #spk { position: absolute; left: 0; top: 0; width: __W__px; height: __H__px; will-change: transform; }
+      #vid { width: __W__px; height: __H__px; display: block; }
+      #frame { position: absolute; border-radius: 28px; background: #dfe3ea; box-shadow: var(--shadow); }
+
+      /* content areas: L beside (or under) the big window, F everywhere but the small one */
+      .L, .F { position: absolute; display: flex; flex-direction: column; justify-content: center; gap: 28px; }
+      body.landscape .L { left: 110px; top: 110px; width: 980px; height: 760px; }
+      body.landscape .F { left: 110px; top: 90px; width: 1380px; height: 800px; }
+      body.portrait .L { left: 80px; top: 1000px; width: 920px; height: 560px; justify-content: flex-start; }
+      body.portrait .F { left: 80px; top: 480px; width: 920px; height: 1080px; }
+      .center { align-items: center; text-align: center; }
+
+      .kicker { align-self: flex-start; padding: 8px 22px; border-radius: 999px; background: var(--accent-soft); color: var(--accent);
+                font-size: 34px; font-weight: 600; letter-spacing: 0.06em; }
+      .center .kicker { align-self: center; }
+      .h0 { font-size: 120px; line-height: 1.15; font-weight: 700; letter-spacing: -0.01em; }
+      .h1 { font-size: 84px; line-height: 1.22; font-weight: 700; }
+      .h2 { font-size: 62px; line-height: 1.3; font-weight: 700; }
+      .h3 { font-size: 46px; line-height: 1.4; font-weight: 600; }
+      .p { font-size: 38px; line-height: 1.5; color: var(--dim); }
+      .a { color: var(--accent); } .no { color: var(--warn); }
+      .row { display: flex; gap: 26px; align-items: stretch; }
+      .col { display: flex; flex-direction: column; gap: 22px; }
+      .card { position: relative; background: var(--card); border-radius: 26px; padding: 30px 36px; box-shadow: var(--shadow); }
+      .card > .lit { position: absolute; inset: 0; border-radius: 26px; box-shadow: inset 0 0 0 4px var(--accent); background: var(--accent-soft); }
+      .card > *:not(.lit) { position: relative; }
+      .num { display: inline-flex; width: 64px; height: 64px; border-radius: 50%; background: var(--accent); color: #fff;
+             align-items: center; justify-content: center; font-size: 36px; font-weight: 700; flex: none; }
+      .item { display: flex; align-items: center; gap: 24px; }
+      .big-number { font-size: 200px; line-height: 1; font-weight: 700; color: var(--accent); letter-spacing: -0.03em; }
+      /* data-fill: a soft box that the answer replaces */
+      .slot { position: relative; display: inline-block; min-width: 2.4em; }
+      .slot .bx { position: absolute; inset: 4px -6px; border-radius: 14px; background: var(--faint); }
+      .slot .a { display: inline-block; }
+      .strike { position: absolute; left: -4px; right: -4px; top: 52%; height: 8px; border-radius: 4px; background: var(--warn); transform-origin: 0 50%; }
+      .rel { position: relative; display: inline-block; }
+      .bar { height: 34px; border-radius: 17px; background: var(--accent); transform-origin: 0 50%; }
+      .bar.grey { background: var(--faint); }
+      .gx { transform-origin: 0 50%; } .gy { transform-origin: 50% 100%; }
+      svg.plot { overflow: visible; } svg.plot path { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-width: 8; stroke: var(--accent); }
+      svg.plot .ax { stroke: var(--faint); stroke-width: 4; }
+      svg.plot text { font-family: var(--font); font-size: 34px; fill: var(--dim); }
+
+      /* subtitles */
+      .sub { display: flex; justify-content: center; pointer-events: none; height: auto; }
+      body.landscape .sub { top: 930px; } body.portrait .sub { top: 1590px; }
+      .sub div { display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: 88%; }
+      .sub span { padding: 6px 26px; border-radius: 16px; background: rgba(17,24,39,0.80); color: #fff; text-align: center;
+                  font-size: 50px; line-height: 1.3; font-weight: 600; }
+      .sub span.l1 { font-size: 34px; font-weight: 500; }
+      body.portrait .sub span { font-size: 54px; } body.portrait .sub span.l1 { font-size: 36px; }
+
+      /* progress line with chapter ticks */
+      #prog { top: calc(__H__px - 8px); height: 8px; background: var(--faint); }
+      #progFill { position: absolute; left: 0; top: 0; width: 100%; height: 8px; background: var(--accent); transform-origin: 0 50%; }
+      #prog i { position: absolute; top: 0; width: 5px; height: 8px; background: var(--bg); }
+    </style>
+  </head>
+  <body class="__ORIENT__ subs-__LANG__">
+    <div id="root" data-composition-id="main" data-start="0" data-duration="__DUR__" data-width="__W__" data-height="__H__" data-fps="__FPS__">
+      <div id="bg" class="clip" data-start="0" data-duration="__DUR__"></div>
+      <div id="frame" class="clip" data-start="0" data-duration="__DUR__"></div>
+      <div id="spk">
+        <video id="vid" class="clip" muted playsinline src="assets/cut.mp4" data-start="0" data-duration="__DUR__" data-track-index="0"></video>
+      </div>
+      <audio id="aud" class="clip" src="assets/cut.wav" data-start="0" data-duration="__DUR__" data-volume="1" data-track-index="1"></audio>
+
+      __SCENES__
+
+      __SUBS__
+
+      <div id="prog" class="clip" data-start="0" data-duration="__DUR__"><div id="progFill"></div>__TICKS__</div>
+    </div>
+
+    <script>__RUNTIME__</script>
+    <script>
+      const D = __DATA__;
+      const tl = gsap.timeline({ paused: true });
+      /* where the speaker goes, in page pixels [x, y, width, height]: big beside the content,
+         small in a corner clear of the subtitles. "layout" in visuals.json overrides it. */
+      const LAYOUT = __LAYOUT__ || ({
+        landscape: { big: [1180, 110, 640, 780], small: [1560, 70, 290, 340], radius: 28 },
+        portrait: { big: [80, 150, 920, 800], small: [740, 130, 270, 310], radius: 28 },
+      })[document.body.classList.contains("portrait") ? "portrait" : "landscape"];
+      __HOOKS__
+      JJ.run(D, tl, { layout: LAYOUT });
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>
