@@ -1,6 +1,7 @@
 import pytest
 
-from jianjian.cli import _write_report_md, main
+from jianjian.cli import main
+from jianjian.report import write_report_md as _write_report_md
 
 
 def test_edit_refuses_to_run_without_a_preset(tmp_path, capsys):

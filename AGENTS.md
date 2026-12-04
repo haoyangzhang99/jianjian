@@ -20,7 +20,7 @@ This folder is a local video-editing pipeline: it makes an MP4, and a Kdenlive p
   and after they accept a video offer to add what they chose this time (skill/SKILL.md §9).
 - Every mistake or pitfall you hit goes into README.md → "Pitfalls" in the same change: what went
   wrong, why, and what to do (no personal details).
-- Code: `jianjian/` — cli (commands), job (job.json, cache checks, transcript patches), media (probe),
+- Code: `jianjian/` — cli (commands), edit (the edit job, stage by stage), report (report.md), job (job.json, cache checks, transcript patches), media (probe),
   asr, cuts, edges (cut points in quiet), fillers, content (content-cut suggestions), subs, translate,
   inserts, cards, animations, kdenlive, render, validate, clips; `tools/` holds the
   scripted-talk scripts (words_by_pause, marking, assemble_takes, verify_words).
