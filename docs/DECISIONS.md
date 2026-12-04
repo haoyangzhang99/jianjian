@@ -73,7 +73,7 @@ were tried and failed.
   any Jianying update could break it, export couldn't be automated on macOS, and the draft had to
   be kept in step with the MP4 and the Kdenlive project in every feature (cuts, inserts,
   animations, speed). The MP4 covers what people used it for; anyone who wants Jianying's music
-  or stickers can drop the MP4 into Jianying. The pitfalls learned are kept in README → Pitfalls →
+  or stickers can drop the MP4 into Jianying. The pitfalls learned are kept in docs/PITFALLS.md →
   History; the code is in the git history before this change.
 
 ## Transcription (faster-whisper)
@@ -105,7 +105,7 @@ were tried and failed.
   to `work/transcript.json`, which everything else reads. Words are found by start time and text,
   not by index, so a patch survives a new transcription; fixes that find no word are reported.
 
-## Scripted solo talks (`tools/`, skill §4b)
+## Scripted solo talks (`tools/`, skill/reference/marking-transcript.md)
 
 - **The speaker chooses the takes, on paper.** Which of two readings is better can't be told from
   a transcript, and a misread word with no retake is their decision (keep, cut the sentence, or
@@ -150,7 +150,7 @@ were tried and failed.
   claim, suspense, or credentials + result), real value by 15 s, and the video's structure stated
   by 30 s. It comes from creator advice on short-video feeds, which rank on completion, engagement
   and share rate, so the opening decides retention. Agents suggest it for these platforms and
-  build the deliverable to it (skill/SKILL.md §0b).
+  build the deliverable to it (skill/reference/short-video-opening.md).
 - **Preamble is removed with content cuts.** Preamble and warm-up are removed as reviewed
   `restart` spans in `fillers.json`, which already cut cleanly and keep subtitles in sync.
 - **A later hook is brought forward with a cold open (`--hook START-END`).** The keep list is then

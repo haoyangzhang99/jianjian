@@ -6,7 +6,7 @@
 `make` turns the words from tools/words_by_pause.py into lines `L001 [0:43] text`, one per sentence
 or false start (a new line after sentence punctuation or a pause of 0.7 s), under a short "how to
 edit" header, and keeps an untouched copy next to it (`*.orig.md`). The agent then adds the flags and
-notes (skill §4b); the speaker deletes the lines they don't want, or deletes words inside a line.
+notes (skill/reference/marking-transcript.md); the speaker deletes the lines they don't want, or deletes words inside a line.
 `diff` lists what they removed, what they changed inside a line, and anything they wrote (for
 example the path of a re-recorded sentence).
 """
