@@ -59,20 +59,32 @@ ones.
 
 ## Quick start
 
+With a coding agent, the agent runs these for you (see below). By hand:
+
 ```bash
-jianjian presets                                   # pick a pause preset (there is no default)
-jianjian edit ~/Videos/episode.mp4 --preset conversation
-jianjian edit ~/Videos/episode.mp4 --preset conversation --cut-fillers --speed 1.05
+jianjian intake ~/Videos/episode.mp4               # facts + the questions still open (JSON)
+jianjian brief ~/Videos/episode.mp4 --answers answers.json   # settings + a confirmation sheet
+jianjian brief --confirm ~/Videos/episode_edit     # after you've read the sheet
+jianjian edit ~/Videos/episode.mp4                 # takes its settings from the confirmed brief
+jianjian edit ~/Videos/episode.mp4 --preset conversation --cut-fillers --speed 1.05   # or set them yourself
 jianjian doctor                                    # check the environment
 ```
+
+`answers.json` holds the option ids intake offered, e.g.
+`{"type": "episode", "platforms": "long", "clean": "fillers", "subtitles": "bi"}`. A planning tool
+can leave a `brief_answers.json` next to the video (or in a `working/` folder beside it) with the
+answers it already knows (`platforms` as a list of names, `subtitles` like `"zh+en"`, `speed`,
+`script`); those questions are then not asked.
 
 Or ask your coding agent in plain language:
 
 > Edit ~/Videos/episode.mp4: trim the pauses, cut filler words, add Chinese and English
 > subtitles, and export it.
 
-The agent asks which pause preset to use before it starts (see `skill/SKILL.md`); you get an MP4,
-and a Kdenlive project too if you ask for one. For Douyin,
+The agent asks at most four plain questions (what kind of video, where it goes, how clean, which
+subtitles), each with a recommended answer, then shows a confirmation sheet — what it will do, what
+it won't, what you need to do, roughly how long — and starts only after you say yes (see
+`skill/SKILL.md` §0). You get an MP4, and a Kdenlive project too if you ask for one. For Douyin,
 Xiaohongshu or Shorts it also proposes a 3 / 15 / 30 s opening (hook, value, structure) and trims
 the preamble so the edit opens on the hook, or moves a later hook line to the front with `--hook`.
 
@@ -83,6 +95,7 @@ Output goes to `<video folder>/<name>_edit/`:
 | `report.md` / `report.json` | What was done, plus the validation and sync checks |
 | `<name>_edited.mp4` | Finished video with burned-in subtitles. An earlier MP4 is never overwritten: the next run writes `_edited_2.mp4`, then `_3` … (`report.md` names the one it made) |
 | `job.json` | The run's arguments and input files; `jianjian rerun <folder>` repeats it |
+| `brief.json` | The answers, the settings they lead to, the stops for review, the confirmation sheet (from `jianjian brief`) |
 | `<name>.zh.srt`, `.en.srt`, `.bilingual.srt`, `.bilingual.ass` | Subtitles on the edited timeline |
 | `<name>.original-timeline.srt` | Subtitles on the original, uncut timeline |
 | `cues.json` | Every subtitle line with its translation; edit it and rerun with `--cues` |
@@ -654,6 +667,23 @@ choice. **Add new pitfalls here as you find them.**
   source check), its files no longer matched and edit transcribed for real instead. Seed the
   current format (`vad.json` with `source`, `transcript.raw.json`) and check the log says "reusing
   cache".
+- **A command that prints JSON broke on its own progress lines.** `jianjian intake` prints JSON for
+  the agent, but loading the audio for language detection logs a line to stdout first, so the
+  output didn't parse. Commands whose stdout is data send progress to stderr
+  (`contextlib.redirect_stdout(sys.stderr)` around the work).
+
+**Before the edit (intake and brief)**
+
+- **A planning tool's platform list said "long-form" for a vertical Short.** Its list for a phone
+  talk was `x, youtube, tiktok, instagram`; read literally, YouTube made it "both" and the brief
+  would have planned a horizontal YouTube cut. A vertical video on YouTube is a Short: platform
+  names are read together with the video's orientation.
+- **Any text file next to the video looked like a script.** The first version offered every `.md`
+  beside the recording (notes, a README) and recommended the transcript-marking flow for it. Only
+  files named like a script (`script`, `稿`, `口播`, `台词`) count.
+- **Paths in printed commands must survive the shell.** The commands `jianjian brief` prints first
+  used JSON quoting, which turned `原片` into `\u539f\u7247` and isn't shell quoting anyway; they
+  are now `shlex.quote`d absolute paths.
 
 **History: Jianying drafts (removed 2026-12)**
 

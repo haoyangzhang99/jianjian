@@ -10,16 +10,40 @@ Everything runs locally. Tool: the `jianjian` command (`setup.sh` links it into 
 symlink into that repo, so the repo is the parent of this file's real location. If `JIANJIAN doctor` says it
 isn't set up, run `bash <repo>/setup.sh` first.
 
-## 0. Before every new video: ask which pause preset and what to make
+## 0. Before every new video: intake, at most four questions, a confirmation sheet
 
-First look for `editing-style.local.md` in the jianjian repo (the folder this skill links into).
-If it is there, read it: it holds what this user chose on earlier videos (§9). The questions below
-are still asked, with their usual choice as your suggestion ("上次你用的是 shorts 加 1.2 倍速，这次也一样吗？").
+Don't guess settings and don't ask about parameters. Ask about the video; jianjian derives the
+settings. Nothing is edited before the user says yes to the confirmation sheet.
 
-There is no default pace. Before you start editing a new video, show the user this table and ask
-which preset to use, even if they already said "remove pauses". The only exceptions are when they
-named a preset or gave exact numbers for this video. Reruns of the same video keep the preset
-already chosen.
+1. **Intake.** `JIANJIAN intake <video>...` prints JSON: facts read from the files (orientation,
+   length, frame rate, spoken language, a script next to them, answers a planning tool already
+   wrote in a `brief_answers.json`) and `questions`, only the ones still open (at most four), each
+   with options, a recommended option and the reason, in Chinese (`zh`) and English (`en`).
+2. **Ask** the open questions in one message, in the user's language: use the `zh` or `en` wording
+   as given; for another language translate the meaning and keep every option. Put the recommended
+   option first and say why in a few words. Don't add questions; style, pace and visuals are chosen
+   later from screenshots or a sample, not up front.
+   - First look for `editing-style.local.md` in the jianjian repo (§9). If it has this kind of
+     video, ask one question instead: "和上次一样吗？" with last time's answers listed.
+3. **Brief.** Write their answers to a JSON file (`{"type": …, "platforms": …, "clean": …,
+   "subtitles": …}`, option ids; `"speed"` only if they asked for one) and run
+   `JIANJIAN brief <video>... --answers answers.json --language <intake's language> --ui-lang zh|en`.
+   It writes `<out>/brief.json` and prints the confirmation sheet and the commands that follow.
+4. **Confirm.** Give the user the sheet word for word (it says what will be done, what won't,
+   what they need to do, and roughly how long). Only after they say yes: `JIANJIAN brief --confirm
+   <out>`. If they change something, write the new answers and run `brief` again.
+5. **Run** the printed commands. `JIANJIAN edit <video>` takes its settings from the confirmed brief
+   in its output folder (or `--brief FILE`, e.g. for an assembled talk); flags on the command line
+   still override it. Stop at each checkpoint the brief lists (`checkpoints`) and show the user
+   what it names before going on.
+
+Video types (`type`): `talk-visuals` (one person to camera, with explainer visuals: §4b, §5b/§5c),
+`talk` (the same without visuals), `episode` (a conversation or podcast; highlights too when it also
+goes to short-video feeds: §6), `clips` (cut a finished video into short clips: §6). `clean: script`
+is the marking flow of §4b. A short-video talk always goes out at 1.2× (§0b); the brief sets it.
+
+Explicit flags without a brief still work, for reruns and tests: `--preset` (or
+`--max-pause S --keep-pause S`, or `--no-cut`) is then required. The presets:
 
 | Preset | Pauses longer than | become | Best for |
 |---|---|---|---|
@@ -29,29 +53,20 @@ already chosen.
 | `podcast` | 0.75 s | 0.4 s | Podcast / long-form listening, relaxed pace |
 | `interview` | 1.0 s | 0.6 s | Slow, reflective interview; keeps thinking pauses |
 
-If unsure, suggest one: `conversation` for a two-person YouTube show, `podcast` for audio-first.
-`jianjian presets` prints the list. Exact values: `--max-pause S --keep-pause S`.
-
 jianjian makes an MP4. Add a Kdenlive project (`--project kdenlive`) only when they want to adjust
 the edit by hand ("open it in Kdenlive", "我想自己再调"); don't ask otherwise. Jianying (剪映)
 drafts are no longer made: if they want Jianying's music or stickers, tell them to drop the MP4
 into Jianying.
 
-**Scripted solo talk (口播, read from a script):** in the same message, also ask whether they want
-to go through the transcript before the cut, and recommend it: "要不要先过一遍逐字稿？我会把你实际说的
-每一句列出来，标出重读和疑似读错的地方，你删掉不要的，我再按你改过的稿子剪。推荐这样做。" If they agree,
-do §4b before any pause cutting. If they decline, cut only the retakes they point out. Skip the
-question when they already asked for the transcript, or said they don't want it.
-
 ## 0b. Short-video platforms: plan the first 30 seconds
 
 If the video is for Douyin (抖音), Xiaohongshu (小红书), Kuaishou, WeChat Channels (视频号), Shorts,
-Reels or TikTok, suggest this opening structure along with the preset question, and build the
-deliverable to it. If the platform isn't clear and the video is short or vertical, ask. These feeds
+Reels or TikTok, suggest this opening structure together with the confirmation sheet, and build the
+deliverable to it. These feeds
 rank on completion, engagement and share rate, and the opening decides whether people stay.
 
 **Speed: a short-video solo talk (口播) always goes out at 1.2× overall, relative to the raw
-recording.** Don't ask; say so with the preset question and in the report. A plain edit or an
+recording.** Don't ask; the brief sets it and the sheet says so. A plain edit or an
 overlay edit (`--animations`): add `--speed 1.2`. The small-window layout (§5c): build and render
 at 1.0, then speed up the final render (§5c step 7). Plan the length on the sped-up time: a 3:33 cut
 is 2:57 at 1.2×. Conversations and podcasts keep their own pace (≤ 1.15, §1); highlights from them
@@ -95,7 +110,7 @@ another preset add `--loudness -14` for a short video. `report.md` gives the MP4
 
 | User says | Flags |
 |---|---|
-| pause pace | `--preset NAME`: **always ask first**, §0 |
+| pause pace | from the brief (§0); `--preset NAME` only to override it |
 | for Douyin / 小红书 / Shorts / 短视频 | suggest `--preset shorts` and the 3/15/30 s opening plan (§0b) |
 | open on a later line / cold open / 先放高光 | `--hook START-END` (source time; `--hook-mode move` to not repeat it), §0b |
 | put this clip / scene / B-roll in / 插入片段 | `--insert AT=CLIP` (source time; plays at normal speed with its own sound), §4 |
@@ -113,7 +128,7 @@ another preset add `--loudness -14` for a short video. `report.md` gives the MP4
 | for Jianying / 剪映 | not supported any more: give them the MP4 to drop into Jianying |
 | term list for translation | `--glossary terms.txt` (lines `源词 = target`) |
 | explainer animation / 演示动画 / show a diagram while I talk | `--animations animations.json` (HyperFrames pages, source time), §5b |
-| scripted solo talk (口播) / retakes / 有几句说了两三遍 / give me a transcript to mark | ask whether to go through the marking transcript first and recommend it (§0); then the transcript, their edit, the assembled source, §4b |
+| scripted solo talk (口播) / retakes / 有几句说了两三遍 / give me a transcript to mark | the `clean` question's `script` option (§0, recommended when there is a script); then the transcript, their edit, the assembled source, §4b |
 | 60-fps recording, or "keep the source frame rate" | `--fps 60` (the default is 30 whatever the source is) |
 | visuals fill the screen, speaker in a small window / 人缩到小窗里 | one HyperFrames composition for the whole video, §5c |
 | background music / 配乐 / sound effects | §7 |
@@ -169,7 +184,8 @@ Rerun with `--fillers <out>/fillers.json` (fast: both transcripts are cached). O
 
 A person reading their own script says some sentences two or three times and misreads a few. They
 know which take they want; you don't. The recommended way to cut a 口播 is to let them mark a
-transcript first and cut from what they kept. Ask before starting (§0); they can decline.
+transcript first and cut from what they kept. It is the `script` answer to the `clean` question
+(§0); they can choose another.
 
 1. **Read the script** (and the visual brief, if there is one) in the video's folder. If you can't
    find one, ask.
@@ -421,8 +437,8 @@ on this machine and is never committed.
 - **Offer to write it** once, after the user has accepted a video: "要不要把这次的剪辑习惯记下来，下次直接用？"
   Write only if they say yes. If the file doesn't exist yet, say where it will be and that it stays
   local. If they say to always keep it up to date, note that at the top and stop asking.
-- **What goes in:** choices they actually made, with the date and the kind of video (conversation,
-  scripted solo talk, highlights): preset and speed, format, what they cut and what they kept, how
+- **What goes in:** choices they actually made, with the date and the kind of video (the brief's
+  `type`; keep each brief's `answers` so §0 can ask "和上次一样吗？"): preset and speed, format, what they cut and what they kept, how
   they marked a transcript, subtitle language and style, the look they picked, how they like to
   decide (a demo first, options as stills). Quote their words where you can. Also record what they
   reversed after seeing it; that is the most useful line next time.
