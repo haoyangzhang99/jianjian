@@ -64,7 +64,7 @@ def test_sheet_says_what_happens_what_doesnt_and_what_the_user_does(tmp_path):
     assert zh.startswith("我会做：") and "我不会做：配乐" in zh and "需要你做：看一遍我标好的稿子" in zh
     assert zh.endswith("可以开始吗？") and en.endswith("Shall I start?")
     assert [c["id"] for c in b["checkpoints"]] == ["marked-transcript", "style", "sample", "subtitles", "final"]
-    assert any("tools/marking.py make" in c for c in b["commands"]) and b["confirmed"] is None
+    assert any(c.startswith("jianjian talk transcript") for c in b["commands"]) and b["confirmed"] is None
 
 
 def test_apply_to_args_fills_only_what_the_command_line_left_at_its_default():

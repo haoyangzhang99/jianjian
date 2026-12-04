@@ -149,6 +149,107 @@ def cmd_rerun(a) -> int:
     return main(job["argv"])
 
 
+def _talk_dir(path: str) -> str:
+    from .talk import folder_for
+    path = os.path.abspath(os.path.expanduser(path))
+    if os.path.isfile(path):
+        return folder_for(path)
+    if not os.path.isdir(path):
+        die(f"not found: {path}")
+    return path
+
+
+def cmd_talk(a) -> int:
+    """A scripted solo talk: transcript to mark, the speaker's edit, the plan, assembly, check."""
+    from . import talk
+    from .job import unique_path
+    from .util import write_json
+    if a.talk_cmd == "transcript":
+        if not os.path.isfile(a.video):
+            die(f"not found: {a.video}")
+        folder = os.path.abspath(a.dir) if a.dir else talk.folder_for(a.video)
+        try:
+            r = talk.make_transcript(a.video, folder, a.lang, a.english, a.model)
+        except FileExistsError as e:
+            die(str(e))
+        print(f"{r['lines']} lines ({r['words']} words, language {r['language'] or 'mixed'}) -> {r['transcript']}\n"
+              f"Untouched copy: {os.path.join(folder, 'transcript.orig.md')}. Add the flags and notes to "
+              f"transcript.md, copy it over transcript.orig.md again, then send it to the speaker.")
+        return 0
+    folder = _talk_dir(a.dir)
+    md, orig = os.path.join(folder, "transcript.md"), os.path.join(folder, "transcript.orig.md")
+    meta_path = os.path.join(folder, "talk.json")
+    meta = read_json(meta_path) if os.path.isfile(meta_path) else {}
+    read = lambda f: open(f, encoding="utf-8").read()  # noqa: E731
+    if a.talk_cmd == "diff":
+        r = talk.diff(read(orig), read(md))
+        if a.json:
+            print(json.dumps(r, ensure_ascii=False, indent=1))
+            return 0
+        print(f"kept {r['kept']} of {r['of']} lines")
+        for x in r["deleted"]:
+            print(f"  deleted L{x['line']:03d} [{talk.clock(x['t'])}] {x['text'][:90]}")
+        for x in r["changed"]:
+            print(f"  changed L{x['line']:03d} [{talk.clock(x['t'])}]\n    - {x['before']}\n    + {x['after']}")
+        for x in r["notes"]:
+            print(f"  note after L{x['after_line']:03d}: {x['text']}" if x["after_line"] else f"  note: {x['text']}")
+        return 0
+    if a.talk_cmd == "plan":
+        words = read_json(os.path.join(folder, "words.json"))
+        plan = talk.draft_plan(read(orig), read(md), words["words"], words.get("duration") or meta.get("duration"),
+                               meta["source"], folder, clip_speech=talk.speech_span)
+        path = os.path.join(folder, "plan.json")
+        if os.path.exists(path) and not a.force:
+            path = os.path.join(folder, "plan.draft.json")
+        write_json(path, plan)
+        print(f"{len(plan['ops'])} drops, {len(plan['todo'])} to decide -> {path}")
+        for t in plan["todo"]:
+            print(f"  todo {', '.join(t['lines'])}: {t.get('words', '')} {t['note'][:110]}")
+        if plan["todo"]:
+            print("Decide each todo item (move it into ops, adjusted, or delete it), then `jianjian talk assemble`.")
+        return 0
+    if a.talk_cmd == "assemble":
+        plan_path = os.path.abspath(a.plan) if a.plan else os.path.join(folder, "plan.json")
+        plan = read_json(plan_path)
+        if plan.get("todo") and not a.force:
+            die(f"{plan_path} still has {len(plan['todo'])} todo items: decide them (move into ops or delete) first")
+        out = os.path.abspath(a.out) if a.out else unique_path(os.path.join(folder, "assembled.mov"))
+        try:
+            r = talk.assemble(plan, os.path.dirname(plan_path), out, a.crf, a.dry_run)
+        except ValueError as e:
+            die(str(e))
+        print("\n".join(r["rows"]))
+        print(f"{r['segments']} segments, {r['seconds']}s of {r['of']}s, {r['fps']} fps")
+        if not a.dry_run:
+            meta["assembled"] = out
+            write_json(meta_path, meta)
+            print(f"wrote {out}\nnext: jianjian talk verify {shlex.quote(folder)}")
+        return 0
+    if a.talk_cmd == "verify":
+        out = os.path.abspath(a.assembled) if a.assembled else meta.get("assembled")
+        if not out or not os.path.isfile(out):
+            die("no assembled file: run `jianjian talk assemble` first, or give --assembled")
+        segs = read_json(os.path.splitext(out)[0] + ".segments.json")
+        cache = os.path.splitext(out)[0] + ".words.json"
+        with __import__("contextlib").redirect_stdout(sys.stderr):
+            words = talk.cached_words(out, cache, meta.get("language"))["words"]
+        r = talk.verify(talk.kept_lines(read(md)), words, talk.cut_times(segs))
+        write_json(os.path.join(folder, "verify.json"), r)
+        near = [d for d in r["differences"] if d["near_cut"]]
+        rest = [d for d in r["differences"] if not d["near_cut"]]
+        fmt = lambda d: (f"  {talk.clock(d['t'])}.{int(d['t'] * 10) % 10} expected \"{d['expected']}\" "  # noqa: E731
+                         f"heard \"{d['heard']}\"" + (f" ({d['cut_distance']}s from a cut)" if d["near_cut"] else ""))
+        print(f"match {r['match']:.1%} with the kept lines; {len(near)} differences at a cut, {len(rest)} elsewhere")
+        if near:
+            print("At a cut (listen to these; fix the plan if a word is half there or missing):")
+            print("\n".join(fmt(d) for d in near))
+        if rest:
+            print("Elsewhere (usually the recogniser; check names and numbers):")
+            print("\n".join(fmt(d) for d in rest[:40]))
+        return 0
+    return 1
+
+
 def cmd_clips(a) -> int:
     """Cut a finished video into clips (series parts or highlights); see jianjian/clips.py."""
     from . import clips
@@ -311,6 +412,34 @@ def main(argv=None) -> int:
     br.add_argument("--out", help="output folder (default: <video folder>/<name>_edit)")
     br.add_argument("--confirm", metavar="BRIEF", help="record the user's OK on this brief (file or output folder)")
     br.set_defaults(func=cmd_brief)
+
+    tk = sub.add_parser("talk", help="a scripted solo talk: transcript to mark, plan, assemble, verify")
+    ts = tk.add_subparsers(dest="talk_cmd", required=True)
+    t1 = ts.add_parser("transcript", help="transcribe stretch by stretch; write transcript.md to mark")
+    t1.add_argument("video")
+    t1.add_argument("--dir", help="folder for the talk files (default: <video>_talk next to it)")
+    t1.add_argument("--lang", choices=["zh", "en"], help="spoken language (default: detected)")
+    t1.add_argument("--english", action="store_true", help="English instructions at the top of transcript.md")
+    t1.add_argument("--model", default="turbo", help="Whisper model (default turbo = large-v3-turbo)")
+    for name, hlp in (("diff", "what the speaker deleted, changed and wrote"),
+                      ("plan", "draft plan.json from the speaker's edit (plan.draft.json if plan.json exists)"),
+                      ("assemble", "cut the takes: assembled.mov (a new name if it exists)"),
+                      ("verify", "transcribe the assembled file and compare it with the kept lines")):
+        t = ts.add_parser(name, help=hlp)
+        t.add_argument("dir", help="the talk folder (or the video: its <video>_talk folder)")
+        if name == "diff":
+            t.add_argument("--json", action="store_true")
+        if name == "plan":
+            t.add_argument("--force", action="store_true", help="overwrite plan.json")
+        if name == "assemble":
+            t.add_argument("--plan", help="plan file (default: plan.json in the folder)")
+            t.add_argument("--out", help="output file (default: assembled.mov in the folder)")
+            t.add_argument("--dry-run", action="store_true", help="print the cut table, don't encode")
+            t.add_argument("--crf", type=int, default=14, help="x264 quality: 14 near-lossless; 18 about 40%% smaller")
+            t.add_argument("--force", action="store_true", help="assemble even with todo items left")
+        if name == "verify":
+            t.add_argument("--assembled", help="the assembled file (default: the last one assembled)")
+    tk.set_defaults(func=cmd_talk)
 
     rr = sub.add_parser("rerun", help="run an edit again with the arguments it used (from its job.json)")
     rr.add_argument("job", help="the edit's output folder, or its job.json")

@@ -7,13 +7,13 @@ transcript first and cut from what they kept. It is the `script` answer to the `
 
 1. **Read the script** (and the visual brief, if there is one) in the video's folder. If you can't
    find one, ask.
-2. **Transcribe by pauses**, not only in one pass:
-   `.venv/bin/python tools/words_by_pause.py VIDEO -o words.json --lang en`
-   A whole-file pass can drop a retake that follows a long pause without a trace (docs/PITFALLS.md
-   → Transcription).
-3. **Make the transcript:** `.venv/bin/python tools/marking.py make words.json -o transcript.md`
-   (`--english` for an English header). One line per sentence or false start: `L012 [0:50] text`.
-   Tidy it against the script: split lines the tool joined, put every false start on its own line,
+2. **Make the transcript:** `JIANJIAN talk transcript VIDEO [--lang zh|en]`. It transcribes each
+   stretch of speech on its own (a whole-file pass can drop a retake that follows a long pause
+   without a trace: docs/PITFALLS.md → Transcription) and writes the folder `<video>_talk/`:
+   `words.json`, `transcript.md` and an untouched `transcript.orig.md`. One line per sentence or
+   false start: `L012 [0:50] text` (`--english` for English instructions at the top).
+3. **Flag it.** Tidy it against the script: split lines the tool joined (give a new line a number
+   not used yet; lines are matched to the recording by their text, not their numbers), put every false start on its own line,
    correct names the recogniser got wrong. Then put a flag after each line's time, and a note on a
    `>` line under it where the flag needs explaining:
 
@@ -32,31 +32,42 @@ transcript first and cut from what they kept. It is the `script` answer to the `
 4. **They edit the file.** They delete the lines they don't want, delete words inside a line to
    drop just those, and for a ⚠️ line they may record the sentence again and write the clip's path
    under the line. Don't start cutting until they send it back.
-5. **Read their edit:** `.venv/bin/python tools/marking.py diff transcript.orig.md transcript.md`.
-   Transcribe each re-recorded clip to see which line it replaces: one clip can hold several
-   sentences.
-6. **Assemble the source:** write a plan and run
-   `.venv/bin/python tools/assemble_takes.py plan.json assembled.mov` (`--dry-run` first). A `drop`
-   for each deleted line or run of lines, `clip` + `say` where a re-recorded sentence goes in, `cut`
-   for a single word. It places the cuts on the level envelope, not on word times, and levels each
-   clip to the recording's speech.
-7. **Check word by word.** Transcribe `assembled.mov` with `words_by_pause.py` and diff it against
-   the lines they kept (difflib over normalised words). Single-word noise is expected; look at
-   every difference that sits at a cut. Typical faults: half a word of the dropped take left in,
-   the last word before a cut gone, a false start that neither transcript had shown. Fix the plan
-   and assemble again. After a single-word `cut`, transcribe just that sentence on its own. A word
-   glued to its neighbours, with no dip on either side, can't be cut cleanly: keep it and tell them.
-8. **Cut the pauses:** `JIANJIAN edit assembled.mov --preset … --no-burn` with the
-   preset and speed agreed in [SKILL.md](../SKILL.md) §0 (`--speed 1.2` for a short-video talk). Write the subtitles from
+5. **Read their edit:** `JIANJIAN talk diff <folder>` lists the lines they deleted, the lines they
+   changed inside and anything they wrote.
+6. **Plan:** `JIANJIAN talk plan <folder>` writes `plan.json`: a `drop` for each run of deleted
+   lines (from the first deleted word to the next kept line), and under `todo` what needs a
+   decision:
+   - words deleted inside a line: a suggested exact `cut` on the word times. A `drop` there snaps
+     to the dip between the word's own syllables and leaves half of it;
+   - a re-recorded clip (a path they wrote under a line): a suggested `drop` of that line with
+     `clip` and `say` (where speech starts and ends in the clip). Transcribe the clip to check
+     which line(s) it replaces: one clip can hold several sentences;
+   - anything else they wrote.
+   Move each item into `ops` (adjusted) or delete it. `assemble` refuses while `todo` isn't empty.
+   A plan op is `{"drop": [about where the unwanted take starts, about where the next wanted words
+   start]}`, `{"drop": …, "clip": FILE, "say": [start, end]}` or `{"cut": [start, end]}` (exact,
+   frame-snapped; only between two dips).
+7. **Assemble:** `JIANJIAN talk assemble <folder>` (`--dry-run` first prints the cut table). It
+   places drops on the level envelope, not on word times, levels each clip to the recording's
+   speech and writes `assembled.mov` (a new name if one exists) and `assembled.segments.json`.
+8. **Check word by word:** `JIANJIAN talk verify <folder>` transcribes the assembled file and
+   compares it with the lines they kept. Differences within a second of a cut come first: those
+   are real faults until you have listened (half a word of the dropped take left in, the last word
+   before a cut gone, a false start that neither transcript had shown). The rest is usually the
+   recogniser. Fix the plan, assemble and verify again. A word glued to its neighbours, with no
+   dip on either side, can't be cut cleanly: keep it and tell them.
+9. **Cut the pauses:** `JIANJIAN edit <folder>/assembled.mov --brief <out>/brief.json` (the
+   settings agreed in [SKILL.md](../SKILL.md) §0; `--speed 1.2` for a short-video talk). Write the subtitles from
    the lines they kept ([subtitles-review.md](subtitles-review.md)), not from the automatic cues.
-9. **Report** the final length against the script's target, anything you could not cut and why, and
+10. **Report** the final length against the script's target, anything you could not cut and why, and
    that nobody has listened to the cuts yet: name the sentence at each replaced clip and each
    single-word cut so they can listen to those first. If it runs over, say by how much and what
    could still go (tighter pauses); don't cut arguments to make the target.
 
-**Tighten in stages.** When they want more cut from a talk that's already assembled, run
-`assemble_takes.py` again on the assembled file (a 1080p working copy takes about 2 minutes; the 4K
-original about 10), not from the original recording, and map the subtitles through the new
+**Tighten in stages.** When they want more cut from a talk that's already assembled, write a
+new plan with `"source": "assembled.mov"` and run `JIANJIAN talk assemble <folder> --plan tighten.json`
+on it (a 1080p working copy takes about 2 minutes, the 4K original about 10) rather than starting
+again from the original recording, and map the subtitles through the new
 `.segments.json` instead of transcribing again. The assembled file is large (`--crf 14`, PCM audio):
 `--crf 18` makes the video about 40% smaller and is still fine as a source.
 

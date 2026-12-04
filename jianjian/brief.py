@@ -336,14 +336,16 @@ def commands(answers: dict, s: dict, videos: List[str], brief_path: str) -> List
     if len(videos) > 1:
         cmds.append("# several files: join them first (docs/PITFALLS.md: joining recordings from different apps)")
     if t.startswith("talk") and answers.get("clean") == "script":
-        cmds += [f".venv/bin/python tools/words_by_pause.py {v} -o words.json",
-                 ".venv/bin/python tools/marking.py make words.json -o transcript.md"
-                 + ("" if s.get("lang") == "zh" else " --english"),
+        talk_dir = shlex.quote(os.path.splitext(os.path.abspath(videos[0]))[0] + "_talk")
+        cmds += [f"jianjian talk transcript {v}" + (f" --lang {s['lang']}" if s.get("lang") else ""),
                  "# flag the lines (skill/reference/marking-transcript.md"
                  + (f"; the script is {shlex.quote(answers['script'])}" if answers.get("script") else "")
                  + "), wait for the user's marks, then:",
-                 ".venv/bin/python tools/assemble_takes.py plan.json assembled.mov",
-                 f"jianjian edit assembled.mov --brief {bp}"]
+                 f"jianjian talk plan {talk_dir}",
+                 "# decide the plan's todo items, then:",
+                 f"jianjian talk assemble {talk_dir}",
+                 f"jianjian talk verify {talk_dir}",
+                 f"jianjian edit {talk_dir}/assembled.mov --brief {bp}"]
     else:
         cmds.append(f"jianjian edit {v} --brief {bp}")
     if t == "talk-visuals":
