@@ -1,14 +1,11 @@
-"""Small audio helpers shared by the tools: load a file as 16 kHz mono, a level envelope, and where
-speech starts and stops. Cut points for retakes are placed from this envelope, not from Whisper's
+"""Level-envelope helpers for cutting takes (`jianjian talk`): load a file as 16 kHz mono, a level
+envelope, and where speech starts and stops. Cut points for retakes are placed from this envelope, not from Whisper's
 word times, which can be a second off around a retake."""
-import os
 import subprocess
-import sys
 
 import numpy as np
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from jianjian.util import find_ffmpeg  # noqa: E402
+from .util import find_ffmpeg
 
 SR = 16000
 HOP = 0.01  # seconds per envelope frame

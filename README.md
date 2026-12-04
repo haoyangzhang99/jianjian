@@ -280,9 +280,9 @@ conversation recorded on a video call. A full run (transcribe, translate, render
   test recording: two 30-s animations rendered in about 12 s each, every step appeared on its word
   after cuts and 1.05×, and the MP4's sync probes stayed within 10 ms.
 - **Chinese and mixed zh/en audio:** the code paths exist but are not yet tested on real audio.
-- **Scripted solo talks with retakes** (`tools/words_by_pause.py`, `tools/marking.py`,
-  `tools/assemble_takes.py`; skill/reference/marking-transcript.md): the speaker marks a transcript, and the tools drop the
-  deleted takes and swap in re-recorded sentences before the pause cut. Used on one 25-minute
+- **Scripted solo talks with retakes** (`jianjian talk transcript / diff / plan / assemble / verify`;
+  skill/reference/marking-transcript.md): the speaker marks a transcript, and jianjian drops the
+  deleted takes, swaps in re-recorded sentences and checks the result word by word before the pause cut. Used on one 25-minute
   English talk (39 lines deleted, 4 sentences re-recorded, 14.5 min at 1.2×); the agent still
   flags the lines and checks the result word by word.
 

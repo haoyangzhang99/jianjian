@@ -105,7 +105,7 @@ were tried and failed.
   to `work/transcript.json`, which everything else reads. Words are found by start time and text,
   not by index, so a patch survives a new transcription; fixes that find no word are reported.
 
-## Scripted solo talks (`tools/`, skill/reference/marking-transcript.md)
+## Scripted solo talks (`jianjian talk`, skill/reference/marking-transcript.md)
 
 - **The speaker chooses the takes, on paper.** Which of two readings is better can't be told from
   a transcript, and a misread word with no retake is their decision (keep, cut the sentence, or
@@ -120,6 +120,13 @@ were tried and failed.
   recording, so pause cutting, speed and checks work unchanged.
 - **Cut points come from the level envelope.** Word times near a retake were up to a second off.
   The assembled source is then checked word by word against the text that should remain.
+- **One folder, five commands** (`jianjian talk transcript / diff / plan / assemble / verify`,
+  `<video>_talk/`), replacing scripts the agent strung together and a comparison it wrote by hand
+  each time. `plan` turns whole deleted lines into drops itself; words deleted inside a line and
+  re-recorded clips go under `todo`, and `assemble` refuses while any is left: those need a person
+  or an agent to look. Lines are matched to words on their characters, not their numbers, so a
+  transcript the agent split, merged or corrected still maps onto the recording. `verify` lists
+  differences within a second of a cut first; the rest is usually the recogniser.
 
 ## Pauses and cuts
 

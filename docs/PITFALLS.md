@@ -74,6 +74,13 @@ belong to.
 
 ## Cutting
 
+- **A `drop` for a word inside a sentence left half the word in.** On a real Chinese talk the
+  speaker deleted "然后" at the start of a line. The drop searched for the next onset after a quiet
+  point and found the dip *between the word's two syllables*, so "后" stayed; moving the drop's
+  start earlier didn't help either. An exact `cut` on the word times (13.66–14.06 s for a word
+  transcribed at 13.70–14.08) came out clean, and `jianjian talk verify` showed 100 % against the
+  kept lines. `talk plan` therefore suggests a `cut` for words deleted inside a line, and the
+  result is always verified.
 - **Cuts placed from word times around a retake left half a word in, or took a wanted word out.**
   Near a retake Whisper's word times were up to a second off ("forget" timed a second before it
   was said; "thousand" inside the span to delete). Place those cuts on the level envelope: the
